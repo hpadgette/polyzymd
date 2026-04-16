@@ -574,15 +574,11 @@ class ContinuationManager:
             with open(param_path, "w") as f:
                 json.dump(self._param_dict, f, indent=2)
 
-        # Install signal handlers for graceful shutdown (SIGUSR1 / SIGTERM)
-        from polyzymd.simulation.signals import (
-            GracefulExit,
-            get_interrupt_signal,
-            install_handlers,
-            is_interrupted,
-            save_interrupted_state,
-            save_restart_checkpoint,
-        )
+        # Install signal handlers for graceful shutdown (SIGUSR1 / SIGTERM).
+        # The shared step loop handles GracefulExit and interrupted-state
+        # save internally; callers see a propagated exception.
+        from polyzymd.simulation._production_loop import run_step_loop
+        from polyzymd.simulation.signals import install_handlers
 
         install_handlers()
 
@@ -591,127 +587,21 @@ class ContinuationManager:
         # from interrupted ones.
         self._write_segment_started(total_steps)
 
-        # Run simulation with adaptive sub-chunks for interrupt responsiveness
-        # and periodic wall-time restart checkpoints for preemption resilience.
+        # Run simulation via the shared adaptive sub-chunk loop. Handles
+        # periodic progress.json updates, wall-time restart checkpoints,
+        # and graceful interrupt handling; raises GracefulExit on signal.
         LOGGER.info(f"Running {total_steps} steps...")
-        steps_done = 0
-        import time as _time
-
-        from polyzymd.simulation.progress import PROGRESS_UPDATE_INTERVAL_SECONDS
-
-        _last_progress_write = _time.monotonic()
-        _last_checkpoint_write = _time.monotonic()
-        _loop_start = _time.monotonic()
-
-        # Adaptive sub-chunk sizing: start with seg_report_interval (the
-        # original chunk_size).  After the first checkpoint interval elapses,
-        # measure actual steps/second and adapt sub_chunk to target
-        # checkpoint_interval / 4 seconds (~15s worth of steps).  This
-        # ensures ~4 interrupt checks per checkpoint interval regardless of
-        # system size or hardware speed.
-        sub_chunk = min(seg_report_interval, total_steps)
-        _adapted = False
-
-        try:
-            while steps_done < total_steps:
-                remaining = total_steps - steps_done
-                this_chunk = min(sub_chunk, remaining)
-                self._simulation.step(this_chunk)
-                steps_done += this_chunk
-
-                _now = _time.monotonic()
-
-                # Adaptive sub-chunk calibration (once, after first interval)
-                if (
-                    not _adapted
-                    and checkpoint_interval_s > 0
-                    and (_now - _loop_start) >= checkpoint_interval_s
-                ):
-                    elapsed = _now - _loop_start
-                    steps_per_sec = steps_done / elapsed if elapsed > 0 else 1.0
-                    # Target sub-chunk duration = checkpoint_interval / 4
-                    target_seconds = checkpoint_interval_s / 4.0
-                    new_sub_chunk = max(10, int(steps_per_sec * target_seconds))
-                    # Sub-chunk must be a divisor-friendly size relative to
-                    # seg_report_interval to avoid misaligned reporter writes.
-                    if new_sub_chunk >= seg_report_interval:
-                        new_sub_chunk = seg_report_interval
-                    else:
-                        # Find largest divisor of seg_report_interval <= new_sub_chunk
-                        best = new_sub_chunk
-                        for candidate in [
-                            seg_report_interval // k
-                            for k in range(1, seg_report_interval // max(1, new_sub_chunk) + 2)
-                        ]:
-                            if candidate <= new_sub_chunk and seg_report_interval % candidate == 0:
-                                best = candidate
-                                break
-                        new_sub_chunk = max(10, best)
-
-                    if new_sub_chunk != sub_chunk:
-                        LOGGER.info(
-                            f"Adaptive sub-chunk: {sub_chunk} -> {new_sub_chunk} steps "
-                            f"(~{new_sub_chunk / steps_per_sec:.1f}s at "
-                            f"{steps_per_sec:.0f} steps/s)"
-                        )
-                        sub_chunk = new_sub_chunk
-                    _adapted = True
-
-                # Periodically update RUNNING record so check-progress
-                # can display real-time remaining nanoseconds.
-                if _now - _last_progress_write >= PROGRESS_UPDATE_INTERVAL_SECONDS:
-                    self._update_progress_running(
-                        steps_done=steps_done,
-                        timestep_fs=timestep_fs,
-                    )
-                    _last_progress_write = _now
-
-                # Wall-time restart checkpoint
-                if (
-                    checkpoint_interval_s > 0
-                    and (_now - _last_checkpoint_write) >= checkpoint_interval_s
-                    and steps_done < total_steps  # skip if we're about to finish
-                ):
-                    save_restart_checkpoint(
-                        simulation=self._simulation,
-                        output_dir=output_dir,
-                    )
-                    _last_checkpoint_write = _now
-
-                if is_interrupted():
-                    LOGGER.warning(f"Interrupt detected at step {steps_done}/{total_steps}")
-                    save_interrupted_state(
-                        simulation=self._simulation,
-                        output_dir=output_dir,
-                        segment_index=self._segment_index,
-                        steps_completed=steps_done,
-                        total_steps=total_steps,
-                    )
-                    # Update progress before raising
-                    self._update_progress_interrupted(
-                        steps_done=steps_done,
-                        total_steps=total_steps,
-                        duration_ns=duration_ns,
-                        timestep_fs=timestep_fs,
-                    )
-                    raise GracefulExit(
-                        signal_number=get_interrupt_signal(), steps_completed=steps_done
-                    )
-        except GracefulExit:
-            raise  # Re-raise so caller can set exit code
-        except Exception:
-            # On unexpected crash, still try to save interrupted state
-            try:
-                save_interrupted_state(
-                    simulation=self._simulation,
-                    output_dir=output_dir,
-                    segment_index=self._segment_index,
-                    steps_completed=steps_done,
-                    total_steps=total_steps,
-                )
-            except Exception:
-                LOGGER.error("Failed to save interrupted state after crash")
-            raise
+        run_step_loop(
+            simulation=self._simulation,
+            working_dir=self._working_dir,
+            output_dir=output_dir,
+            segment_index=self._segment_index,
+            total_steps=total_steps,
+            report_interval=seg_report_interval,
+            checkpoint_interval_s=checkpoint_interval_s,
+            timestep_fs=timestep_fs,
+            duration_ns=duration_ns,
+        )
 
         # Save final state
         self._save_final_state(output_dir)
