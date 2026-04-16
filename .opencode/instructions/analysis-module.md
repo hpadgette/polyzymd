@@ -198,6 +198,57 @@ for label in labels:
         # ... plot data ...
 ```
 
+## Plugin Design Philosophy: Locality Over DRY
+
+Analysis plugins are deliberately **self-contained**. The full lifecycle of
+a single analysis — `compute_replicate` → `aggregate` → `compare` → `plot` —
+lives in one plugin package (`analyses/<name>/`). A contributor should be
+able to read, extend, or fork a plugin without chasing orchestration glue
+through multiple shared modules.
+
+This means we prefer **locality over DRY** for plugin lifecycle code. When
+two plugins happen to have similar orchestration shapes (for example,
+"iterate frames, build a universe, extract a metric"), we do **not**
+refactor that into a shared base method unless one of these holds:
+
+1. **Error-prone correctness** — statistical tests, cache identity
+   (`settings_fingerprint`), FDR correction, autocorrelation handling. These
+   belong in `analyses/shared/` or `analyses/stats.py` so they are tested
+   once and reused.
+2. **Cross-plugin domain compute** — e.g. `shared/binding_preference.py`
+   (genuinely shared by contacts, BFE, polymer_affinity) or
+   `shared/surface_exposure.py`.
+3. **Framework infrastructure** — cache validation, discovery, orchestration
+   (in `analyses/base/` or `analyses/orchestrator.py`).
+
+Superficial duplication of loop structure, plot boilerplate, or
+per-condition iteration is **accepted by design**. Pulling such patterns
+into shared base methods makes plugins harder to read, harder to fork, and
+harder to diverge when scientific requirements demand it.
+
+**Rule of thumb:** is the duplicated code *about the science* or
+*about the plumbing*? Plumbing (caching, hashing, FDR, SEM) is shared;
+science (what this specific analysis measures and how it reports it) stays
+in the plugin.
+
+### Explicitly declined refactors
+
+The following refactors from the Opus 4.7 review were **declined** to
+preserve plugin self-containment:
+
+- **Extracting orchestrator method bodies** (M1): `run_comparison` and
+  related methods are long but linear; splitting them into helper methods
+  hides the pipeline from readers without reducing complexity.
+- **Splitting "god module" plugins** (M2): plugins like `contacts/` and
+  `hydrogen_bonds/` are large, but their size reflects genuine scientific
+  scope. Splitting the lifecycle across multiple modules hurts locality.
+- **Consolidating `_apply_fdr_correction` wrappers** (M3): the per-plugin
+  wrappers in `rg/` and `rmsd/` are thin but provide a defensive boundary
+  with plugin-specific metric names. Kept for locality.
+
+These decisions are documented here so future reviewers understand the
+tradeoff was considered and made deliberately.
+
 ## MetricType System (Autocorrelation Handling)
 
 This section is a planned future enhancement and is not implemented in the

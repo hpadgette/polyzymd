@@ -3,6 +3,40 @@
 Every analysis plugin inherits from :class:`Analysis`. The framework discovers
 subclasses automatically and owns replicate iteration, caching, dependency
 ordering, and CLI wiring.
+
+Plugin design philosophy: locality over DRY
+-------------------------------------------
+
+Analysis plugins are deliberately **self-contained**. The full lifecycle of a
+single analysis — ``compute_replicate`` → ``aggregate`` → ``compare`` →
+``plot`` — should live in one plugin package (``analyses/<name>/``) so that a
+contributor can read, extend, or fork a plugin without chasing orchestration
+glue through multiple shared modules.
+
+This means we prefer **locality over DRY** for plugin lifecycle code. When
+two plugins happen to have similar orchestration shapes (for example,
+"iterate frames, build a universe, extract a metric"), we do **not** refactor
+that into a shared base method unless one of the following holds:
+
+1. The logic is **error-prone** (e.g. statistical correctness, cache
+   identity, FDR correction, autocorrelation handling) — these belong in
+   ``analyses/shared/`` where they can be tested once and reused.
+2. The logic is **cross-plugin domain compute** (e.g.
+   ``shared/binding_preference.py`` which is genuinely shared by contacts,
+   BFE, and polymer_affinity).
+3. The logic is **framework infrastructure** (e.g. cache validation,
+   discovery, orchestration) — these belong in ``analyses/base/`` or
+   ``analyses/orchestrator.py``.
+
+Superficial duplication of loop structure, plot boilerplate, or
+per-condition iteration is **accepted by design**. Pulling such patterns
+into shared base methods makes plugins harder to read, harder to fork, and
+harder to diverge when scientific requirements demand it.
+
+When in doubt: ask whether the duplicated code is *about the science* or
+*about the plumbing*. Plumbing (caching, hashing, FDR, SEM) is shared;
+science (what this specific analysis measures and how it reports it) stays
+in the plugin.
 """
 
 from __future__ import annotations
