@@ -208,7 +208,6 @@ class CatalyticTriadAnalysis(Analysis):
         )
         from polyzymd.analyses.shared.config_hash import (
             compute_config_hash,
-            settings_cache_suffix,
         )
         from polyzymd.analyses.shared.diagnostics import (
             get_selection_diagnostics,
