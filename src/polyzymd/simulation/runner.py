@@ -111,6 +111,71 @@ class SimulationRunner:
         impose_unique_force_groups(self._system)
         LOGGER.debug("Assigned unique force groups")
 
+    def _attach_reporters(
+        self,
+        phase_dir: Path,
+        phase_name: str,
+        report_interval: int,
+        *,
+        dcd_interval: int | None = None,
+        state_interval: int | None = None,
+        checkpoint_interval: int | None = None,
+    ) -> tuple[Path, Path, Path]:
+        """Attach DCD, StateData, and Checkpoint reporters to the simulation.
+
+        Per-reporter intervals default to ``report_interval`` but can be
+        overridden independently (e.g. to checkpoint more frequently than
+        trajectory frames are written).
+
+        Parameters
+        ----------
+        phase_dir : Path
+            Directory where reporter output files are written.
+        phase_name : str
+            Prefix for output filenames (``<phase_name>_trajectory.dcd`` etc.).
+        report_interval : int
+            Default interval in steps for every reporter not overridden below.
+        dcd_interval : int | None, optional
+            Steps between DCD frames. Defaults to ``report_interval``.
+        state_interval : int | None, optional
+            Steps between StateDataReporter rows. Defaults to ``report_interval``.
+        checkpoint_interval : int | None, optional
+            Steps between ``.chk`` writes. Defaults to ``report_interval``.
+
+        Returns
+        -------
+        tuple[Path, Path, Path]
+            Paths to (trajectory, state_data, checkpoint) files.
+        """
+        assert self._simulation is not None, "Simulation must be initialized"
+
+        traj_path = phase_dir / f"{phase_name}_trajectory.dcd"
+        state_path = phase_dir / f"{phase_name}_state_data.csv"
+        checkpoint_path = phase_dir / f"{phase_name}_checkpoint.chk"
+
+        self._simulation.reporters.append(
+            DCDReporter(str(traj_path), dcd_interval or report_interval)
+        )
+        self._simulation.reporters.append(
+            StateDataReporter(
+                str(state_path),
+                state_interval or report_interval,
+                step=True,
+                time=True,
+                potentialEnergy=True,
+                kineticEnergy=True,
+                totalEnergy=True,
+                temperature=True,
+                volume=True,
+                density=True,
+                speed=True,
+            )
+        )
+        self._simulation.reporters.append(
+            CheckpointReporter(str(checkpoint_path), checkpoint_interval or report_interval)
+        )
+        return traj_path, state_path, checkpoint_path
+
     def _get_platform(self) -> openmm.Platform:
         """Get the compute platform.
 
@@ -404,39 +469,18 @@ class SimulationRunner:
         _energy = _state.getPotentialEnergy().value_in_unit(omm_unit.kilojoule_per_mole)
         LOGGER.info(f"Stage {stage_index} ({stage_name}): initial PE = {_energy:.2f} kJ/mol")
 
-        # Set up reporters
-        traj_path = phase_dir / f"{stage_name}_trajectory.dcd"
-        state_path = phase_dir / f"{stage_name}_state_data.csv"
-        pdb_path = phase_dir / f"{stage_name}_topology.pdb"
-
-        self._simulation.reporters.append(DCDReporter(str(traj_path), report_interval))
-        self._simulation.reporters.append(
-            StateDataReporter(
-                str(state_path),
-                report_interval,
-                step=True,
-                time=True,
-                potentialEnergy=True,
-                kineticEnergy=True,
-                totalEnergy=True,
-                temperature=True,
-                volume=True,
-                density=True,
-                speed=True,
-            )
-        )
+        # Set up reporters (DCD / StateData / Checkpoint).  The periodic
+        # checkpoint ensures state survives hard kills (SIGKILL / OOM).
+        traj_path, _, _ = self._attach_reporters(phase_dir, stage_name, report_interval)
 
         # Save initial topology
+        pdb_path = phase_dir / f"{stage_name}_topology.pdb"
         with open(pdb_path, "w") as f:
             PDBFile.writeFile(
                 self._topology,
                 self._current_positions,
                 f,
             )
-
-        # Periodic checkpoint reporter so state survives hard kills
-        eq_chk_path = phase_dir / f"{stage_name}_checkpoint.chk"
-        self._simulation.reporters.append(CheckpointReporter(str(eq_chk_path), report_interval))
 
         # Install signal handlers for graceful shutdown
         from polyzymd.simulation.signals import (
@@ -1039,35 +1083,14 @@ class SimulationRunner:
                 self._simulation.context.setVelocitiesToTemperature(temperature * omm_unit.kelvin)
                 LOGGER.info("Initialized velocities from Maxwell-Boltzmann distribution")
 
-        # Add reporters
-        traj_path = phase_dir / f"{phase_name}_trajectory.dcd"
-        state_path = phase_dir / f"{phase_name}_state_data.csv"
-        pdb_path = phase_dir / f"{phase_name}_topology.pdb"
-
-        self._simulation.reporters.append(DCDReporter(str(traj_path), report_interval))
-        self._simulation.reporters.append(
-            StateDataReporter(
-                str(state_path),
-                report_interval,
-                step=True,
-                time=True,
-                potentialEnergy=True,
-                kineticEnergy=True,
-                totalEnergy=True,
-                temperature=True,
-                volume=True,
-                density=True,
-                speed=True,
-            )
-        )
-
-        # Periodic checkpoint reporter — ensures a .chk file is written every
-        # report_interval steps.  Without this, segment 0 has NO checkpoint on
-        # disk until the very end, so a hard kill (SIGKILL / OOM / node failure)
-        # would lose all progress.  Matches the behaviour already present in
+        # Add reporters (DCD / StateData / Checkpoint).  The periodic
+        # checkpoint ensures a .chk file is written every report_interval
+        # steps; without it, segment 0 has NO checkpoint on disk until the
+        # very end, so a hard kill (SIGKILL / OOM / node failure) would
+        # lose all progress.  Matches the behaviour already present in
         # continuation.py for segments >= 1.
-        prod_chk_path = phase_dir / f"{phase_name}_checkpoint.chk"
-        self._simulation.reporters.append(CheckpointReporter(str(prod_chk_path), report_interval))
+        pdb_path = phase_dir / f"{phase_name}_topology.pdb"
+        traj_path, _, _ = self._attach_reporters(phase_dir, phase_name, report_interval)
 
         # Save topology
         with open(pdb_path, "w") as f:
