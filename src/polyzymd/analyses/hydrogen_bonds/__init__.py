@@ -13,7 +13,7 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, ClassVar, Sequence
+from typing import Any, ClassVar, Literal, Sequence
 
 import numpy as np
 from pydantic import BaseModel, Field, ValidationError, model_validator
@@ -382,7 +382,7 @@ class HydrogenBondsAnalysis(Analysis):
     name: ClassVar[str] = "hydrogen_bonds"
     Settings: ClassVar[type] = HydrogenBondSettings
     AggregatedResultClass: ClassVar[type | None] = HydrogenBondAggregatedResult
-    execution_cost_hint: ClassVar[str] = "high"
+    execution_cost_hint: ClassVar[Literal["low", "medium", "high"]] = "high"
     aliases: ClassVar[tuple[str, ...]] = ("hbonds", "hbond")
     has_compute_stage: ClassVar[bool] = True
     has_aggregate_stage: ClassVar[bool] = True

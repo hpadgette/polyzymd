@@ -50,7 +50,7 @@ import math
 from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
-from typing import TYPE_CHECKING, Any, ClassVar, Sequence
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Sequence
 
 import numpy as np
 from pydantic import BaseModel, Field, field_validator
@@ -205,7 +205,7 @@ class PolymerAffinityAnalysis(Analysis):
     """
 
     name: ClassVar[str] = "polymer_affinity"
-    execution_cost_hint: ClassVar[str] = "high"
+    execution_cost_hint: ClassVar[Literal["low", "medium", "high"]] = "high"
     Settings: ClassVar[type] = PolymerAffinitySettings
     PlotSettingsModel: ClassVar[type[BasePlotSettings]] = AffinityPlotSettings
     aliases: ClassVar[tuple[str, ...]] = ("pa",)

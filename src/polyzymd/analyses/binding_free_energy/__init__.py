@@ -29,7 +29,7 @@ import math
 from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
-from typing import TYPE_CHECKING, Any, ClassVar, Sequence
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Sequence
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
@@ -203,7 +203,7 @@ class BindingFreeEnergyAnalysis(Analysis):
     """
 
     name: ClassVar[str] = "binding_free_energy"
-    execution_cost_hint: ClassVar[str] = "high"
+    execution_cost_hint: ClassVar[Literal["low", "medium", "high"]] = "high"
     Settings: ClassVar[type] = BFESettings
     PlotSettingsModel: ClassVar[type[BasePlotSettings]] = BFEPlotSettings
     aliases: ClassVar[tuple[str, ...]] = ("bfe",)

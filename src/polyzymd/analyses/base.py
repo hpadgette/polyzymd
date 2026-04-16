@@ -47,7 +47,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, Sequence, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, Self, Sequence, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -909,7 +909,7 @@ class Analysis(ABC):
     ReplicateResultClass: ClassVar[type | None] = None
     # UX-only hint for runtime messaging (warnings/HPC suggestions)
     # This does not change execution behavior
-    execution_cost_hint: ClassVar[str] = "medium"
+    execution_cost_hint: ClassVar[Literal["low", "medium", "high"]] = "medium"
     aliases: ClassVar[tuple[str, ...]] = ()
     dependencies: ClassVar[tuple[str, ...]] = ()
     min_replicates: ClassVar[int] = 2

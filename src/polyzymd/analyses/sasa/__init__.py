@@ -8,7 +8,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
-from typing import TYPE_CHECKING, Any, ClassVar, Sequence, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Sequence, cast
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -164,7 +164,7 @@ class SASAAnalysis(Analysis):
     PlotSettingsModel: ClassVar[type[BasePlotSettings]] = SASAPlotSettings
     AggregatedResultClass: ClassVar[type | None] = SASAAggregatedResult
     ReplicateResultClass: ClassVar[type | None] = SASAResult
-    execution_cost_hint: ClassVar[str] = "high"
+    execution_cost_hint: ClassVar[Literal["low", "medium", "high"]] = "high"
     slurm_resource_hint: ClassVar[SlurmResourceHint | None] = SlurmResourceHint(
         mem="8G", time="02:00:00"
     )
