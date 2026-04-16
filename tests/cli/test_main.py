@@ -415,7 +415,7 @@ class TestCliExceptionHandlingNarrowing:
     """Regression tests for narrowed run/submit exception handling."""
 
     @patch("polyzymd.config.schema.SimulationConfig.from_yaml")
-    @patch("polyzymd.cli.main._run_openmm_impl")
+    @patch("polyzymd.cli.simulate._run_openmm_impl")
     def test_run_catches_runtime_error(
         self,
         mock_run_openmm,
@@ -438,7 +438,7 @@ class TestCliExceptionHandlingNarrowing:
         assert "Unexpected error: boom" in result.output
 
     @patch("polyzymd.config.schema.SimulationConfig.from_yaml")
-    @patch("polyzymd.cli.main._run_openmm_impl")
+    @patch("polyzymd.cli.simulate._run_openmm_impl")
     def test_run_does_not_catch_type_error(
         self,
         mock_run_openmm,
@@ -539,7 +539,7 @@ class TestRunEngineGromacs:
         assert "gromacs" in result.output.lower()
 
     @patch("polyzymd.config.schema.SimulationConfig.from_yaml")
-    @patch("polyzymd.cli.main._run_gromacs_impl")
+    @patch("polyzymd.cli.simulate._run_gromacs_impl")
     def test_run_gromacs_delegates_to_impl(
         self,
         mock_run_gromacs,
@@ -561,7 +561,7 @@ class TestRunEngineGromacs:
         mock_run_gromacs.assert_called_once()
 
     @patch("polyzymd.config.schema.SimulationConfig.from_yaml")
-    @patch("polyzymd.cli.main._run_gromacs_impl")
+    @patch("polyzymd.cli.simulate._run_gromacs_impl")
     def test_run_gromacs_passes_gmx_path(
         self,
         mock_run_gromacs,
@@ -592,7 +592,7 @@ class TestRunEngineGromacs:
         assert mock_run_gromacs.call_args.kwargs["gmx_path"] == "/usr/local/bin/gmx_mpi"
 
     @patch("polyzymd.config.schema.SimulationConfig.from_yaml")
-    @patch("polyzymd.cli.main._run_gromacs_impl")
+    @patch("polyzymd.cli.simulate._run_gromacs_impl")
     def test_run_gromacs_catches_runtime_error(
         self,
         mock_run_gromacs,
