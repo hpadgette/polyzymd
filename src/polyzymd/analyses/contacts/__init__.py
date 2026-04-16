@@ -532,9 +532,10 @@ class ContactsSettings(BaseModel):
     )
     polymer_chain: str = Field(
         default="C",
+        pattern=r"^[A-Z]$",
         description=(
             "Chain ID for polymer auto-detection when polymer_type_selections "
-            "is None. Defaults to 'C' (PolyzyMD chain convention)."
+            "is None. Single uppercase letter; defaults to 'C' (PolyzyMD chain convention)."
         ),
     )
     enrichment_normalization: str = Field(
@@ -610,7 +611,6 @@ class ContactsSettings(BaseModel):
 
 
 class ContactsAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # Polymer-Protein Contact Analysis
         # contacts:

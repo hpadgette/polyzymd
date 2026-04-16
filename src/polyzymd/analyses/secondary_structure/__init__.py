@@ -65,7 +65,8 @@ class SecondaryStructureSettings(BaseModel):
 
     chain_id: str = Field(
         default="A",
-        description="Chain letter for the protein chain",
+        pattern=r"^[A-Z]$",
+        description="Chain letter for the protein chain (single uppercase letter A-Z)",
     )
 
 

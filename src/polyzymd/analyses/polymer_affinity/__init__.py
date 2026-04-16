@@ -132,7 +132,7 @@ class PolymerAffinitySettings(BaseModel):
     protein_groups: dict[str, list[int]] | None = None
     protein_partitions: dict[str, list[str]] | None = None
     polymer_type_selections: dict[str, str] | None = None
-    polymer_chain: str = "C"
+    polymer_chain: str = Field(default="C", pattern=r"^[A-Z]$")
     fdr_alpha: float = 0.05
 
     @field_validator("surface_exposure_threshold")
@@ -149,7 +149,6 @@ class PolymerAffinitySettings(BaseModel):
 
 
 class PolymerAffinityAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # EXPERIMENTAL: Polymer Affinity Score (composite selectivity metric)
         # Requires contacts analysis with compute_binding_preference: true.

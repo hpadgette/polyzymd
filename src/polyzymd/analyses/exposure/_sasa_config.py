@@ -48,7 +48,8 @@ class SASAConfig(BaseModel):
     )
     chain_id: str = Field(
         default="A",
-        description="Chain ID of the protein (chain convention: A=protein)",
+        pattern=r"^[A-Z]$",
+        description="Chain ID of the protein (single uppercase letter; chain convention: A=protein)",
     )
     cache_sasa: bool = Field(
         default=True,

@@ -186,6 +186,15 @@ class TestSettings:
         restored = SecondaryStructureSettings(**d)
         assert restored.chain_id == default_settings.chain_id
 
+    def test_chain_id_rejects_invalid(self):
+        """chain_id must be a single uppercase letter A-Z."""
+        import pytest
+        from pydantic import ValidationError
+
+        for bad in ("", "AA", "a", "1", " A"):
+            with pytest.raises(ValidationError):
+                SecondaryStructureSettings(chain_id=bad)
+
 
 # ============================================================================
 # compute_replicate tests

@@ -121,7 +121,7 @@ class BFESettings(BaseModel):
     protein_groups: dict[str, list[int]] | None = None
     protein_partitions: dict[str, list[str]] | None = None
     polymer_type_selections: dict[str, str] | None = None
-    polymer_chain: str = "C"
+    polymer_chain: str = Field(default="C", pattern=r"^[A-Z]$")
     fdr_alpha: float = 0.05
 
     @field_validator("units")
@@ -156,7 +156,6 @@ class BFESettings(BaseModel):
 
 
 class BindingFreeEnergyAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # EXPERIMENTAL: Binding Free Energy Analysis (delta-G_sel via Boltzmann inversion)
         # Requires contacts analysis with compute_binding_preference: true to be run first.

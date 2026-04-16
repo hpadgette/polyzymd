@@ -105,7 +105,7 @@ class ExposureSettings(BaseModel):
     min_event_length: int = 1
     probe_radius_nm: float = 0.14
     n_sphere_points: int = 960
-    protein_chain: str = "A"
+    protein_chain: str = Field(default="A", pattern=r"^[A-Z]$")
     polymer_resnames: list[str] | None = None
 
     @field_validator("exposure_threshold")
@@ -130,7 +130,6 @@ class ExposureSettings(BaseModel):
 
 
 class ExposureAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # EXPERIMENTAL: Exposure Dynamics Analysis (chaperone-like polymer activity)
         # Requires contacts analysis to be run first for each condition.
