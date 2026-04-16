@@ -76,15 +76,37 @@ class ConditionConfig(BaseModel):
 
 
 class PluginSettingsContainer(BaseModel):
-    """Container for unified plugin settings keyed by analysis name."""
+    """Container for unified plugin settings keyed by analysis name.
+
+    Plugin names are discovered at runtime, so this model uses
+    ``extra="allow"`` instead of declaring each plugin as a static field.
+    Input coercion (YAML dict → plugin ``Settings`` instance) happens in a
+    ``@model_validator(mode="before")`` classmethod rather than an
+    ``__init__`` override; this keeps Pydantic-provided behaviour
+    (``model_copy``, revalidation-on-assignment, subclass compatibility)
+    working correctly.
+    """
 
     model_config = {"extra": "allow"}
 
-    def __init__(self, **data: Any):
-        """Initialize plugin settings using discovered analysis classes."""
-        from polyzymd.analyses.discovery import get_analysis
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_plugin_settings(cls, data: Any) -> Any:
+        """Validate each YAML key against the corresponding plugin ``Settings``.
 
-        parsed_settings: dict[str, Any] = {}
+        Accepts a mapping of plugin-name → value where value may be a dict,
+        an existing ``Settings`` instance, or any ``model_dump``-able object.
+        Unknown plugin names raise ``ValueError`` with the list of available
+        plugins; ``None`` values are dropped so that defaults apply.  Keys
+        are normalized to the canonical analysis name so aliases in the YAML
+        (e.g. ``triad``) still resolve during lookup by ``analysis.name``.
+        """
+        if not isinstance(data, dict):
+            return data
+
+        from polyzymd.analyses.discovery import get_analysis, list_analyses
+
+        parsed: dict[str, Any] = {}
         for key, value in data.items():
             if value is None:
                 continue
@@ -92,32 +114,26 @@ class PluginSettingsContainer(BaseModel):
             try:
                 analysis_cls = get_analysis(key_lower)
             except KeyError:
-                from polyzymd.analyses.discovery import list_analyses
-
                 available = sorted(list_analyses().keys())
                 raise ValueError(
                     f"Unknown analysis plugin '{key}' in plugins section. "
                     f"Available plugins: {available}"
                 ) from None
 
-            # Always store under the canonical name so that
-            # _resolve_settings() (which queries by analysis.name) finds it,
-            # even when the YAML key is an alias like "triad".
             canonical_name = analysis_cls.name
-
             settings_class = analysis_cls.Settings
             if isinstance(value, settings_class):
-                parsed_settings[canonical_name] = value
+                parsed[canonical_name] = value
             elif isinstance(value, dict):
-                parsed_settings[canonical_name] = settings_class.model_validate(value)
+                parsed[canonical_name] = settings_class.model_validate(value)
             elif hasattr(value, "model_dump"):
-                parsed_settings[canonical_name] = settings_class.model_validate(value.model_dump())
+                parsed[canonical_name] = settings_class.model_validate(value.model_dump())
             else:
                 raise ValueError(
                     f"Invalid value for {key}: expected dict or {settings_class.__name__}"
                 )
 
-        super().__init__(**parsed_settings)
+        return parsed
 
     def get(self, analysis_type: str) -> Any | None:
         """Get settings for a specific analysis type."""
