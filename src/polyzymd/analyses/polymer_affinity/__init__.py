@@ -1262,12 +1262,9 @@ def _condition_has_polymer(
 ) -> bool:
     """Check whether a condition's simulation includes polymer chains.
 
-    Uses three detection strategies in order:
-
-    1. ``sim_config.polymers`` — fast check for polymer builder section.
-    2. ``sim_config.topology.chains`` — check for chain C in topology model.
-    3. MDAnalysis topology inspection — uses ``TrajectoryLoader`` to find
-       the topology file and checks for atoms matching *polymer_selection*.
+    Thin wrapper around :func:`polyzymd.analyses.shared.polymer_detection.condition_has_polymer`
+    that preserves the historical ``polymer_type_selections`` mapping signature
+    used by polymer-affinity settings.
 
     Parameters
     ----------
@@ -1290,77 +1287,15 @@ def _condition_has_polymer(
     ValueError
         If any provided polymer selection is invalid.
     """
-    sim_config = cond.sim_config
+    from polyzymd.analyses.shared.polymer_detection import condition_has_polymer
 
-    # Check 1: polymers builder section exists, is non-None, and enabled
-    polymers = getattr(sim_config, "polymers", None)
-    if polymers is not None:
-        enabled = getattr(polymers, "enabled", True)
-        if enabled:
-            return True
-
-    # Check 2: chain C in topology model
-    if hasattr(sim_config, "topology"):
-        topo = sim_config.topology
-        if hasattr(topo, "chains") and topo.chains:
-            chain_ids = [c.chain_id if hasattr(c, "chain_id") else c for c in topo.chains]
-            if polymer_chain in chain_ids:
-                return True
-
-    # Check 3: MDAnalysis topology inspection (same approach as contacts plugin)
-    selections_to_query = (
-        list(polymer_type_selections.values())
-        if polymer_type_selections
-        else [f"chainID {polymer_chain}"]
+    selections = list(polymer_type_selections.values()) if polymer_type_selections else None
+    return condition_has_polymer(
+        cond,
+        polymer_chain=polymer_chain,
+        polymer_selections=selections,
+        strict_selections=True,
     )
-
-    try:
-        for rep in cond.replicates:
-            run_dir = sim_config.get_working_directory(rep)
-
-            # Use TrajectoryLoader's robust topology search rather than
-            # hardcoding "solvated_system.pdb".
-            try:
-                from polyzymd.analyses.shared.loader import TrajectoryLoader
-
-                loader = TrajectoryLoader(sim_config)
-                topology_path = loader.find_topology(run_dir)
-            except (FileNotFoundError, ImportError):
-                continue
-
-            try:
-                import MDAnalysis as mda
-
-                universe = mda.Universe(str(topology_path))
-                for selection in selections_to_query:
-                    try:
-                        polymer_atoms = universe.select_atoms(selection)
-                    except (ValueError, TypeError) as selection_error:
-                        raise ValueError(
-                            f"Invalid polymer selection '{selection}': {selection_error}"
-                        ) from selection_error
-
-                    if len(polymer_atoms) > 0:
-                        logger.debug(
-                            "  %s rep %d: %d polymer atoms for selection '%s'",
-                            cond.label,
-                            rep,
-                            len(polymer_atoms),
-                            selection,
-                        )
-                        return True
-                logger.debug("  %s rep %d: 0 polymer atoms", cond.label, rep)
-            except (ValueError, OSError, ImportError) as e:
-                logger.warning(f"  Error checking {cond.label} rep {rep}: {e}")
-                if isinstance(e, ValueError) and "Invalid polymer selection" in str(e):
-                    raise
-                continue
-    except ValueError:
-        raise
-    except (AttributeError, OSError, ImportError):
-        # sim_config may not have get_working_directory (e.g. in tests)
-        return False
-    return False
 
 
 # ===========================================================================

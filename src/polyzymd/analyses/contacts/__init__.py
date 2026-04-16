@@ -1117,8 +1117,12 @@ class ContactsAnalysis(Analysis):
 
         Checks:
         1. Cached per-replicate contact results in the standard output
-           directories.
-        2. Topology inspection via MDAnalysis.
+           directories. A cached result is a strong signal that a previous
+           analysis pass already identified polymer atoms for this condition,
+           so we short-circuit before paying the cost of topology inspection.
+        2. Config + topology inspection via the shared
+           :func:`polyzymd.analyses.shared.polymer_detection.condition_has_polymer`
+           helper.
 
         Parameters
         ----------
@@ -1134,7 +1138,6 @@ class ContactsAnalysis(Analysis):
         """
         # Check 1: Cached results
         for rep in cond.replicates:
-            # Check multiple standard locations
             run_dir = cond.sim_config.get_working_directory(rep)
             projects_dir = cond.sim_config.output.projects_directory
 
@@ -1146,35 +1149,14 @@ class ContactsAnalysis(Analysis):
                     logger.debug(f"  {cond.label} rep {rep}: found cached result at {rp}")
                     return True
 
-        # Check 2: Topology inspection
-        for rep in cond.replicates:
-            run_dir = cond.sim_config.get_working_directory(rep)
+        # Check 2: Config + topology inspection (shared helper)
+        from polyzymd.analyses.shared.polymer_detection import condition_has_polymer
 
-            # Use TrajectoryLoader's robust topology search rather than
-            # hardcoding "solvated_system.pdb".
-            try:
-                from polyzymd.analyses.shared.loader import TrajectoryLoader
-
-                loader = TrajectoryLoader(cond.sim_config)
-                topo_path = loader.find_topology(run_dir)
-            except (FileNotFoundError, ImportError):
-                continue
-
-            try:
-                import MDAnalysis as mda
-
-                universe = mda.Universe(str(topo_path))
-                polymer_atoms = universe.select_atoms(settings.polymer_selection)
-                if len(polymer_atoms) > 0:
-                    logger.debug(f"  {cond.label} rep {rep}: {len(polymer_atoms)} polymer atoms")
-                    return True
-                else:
-                    logger.debug(f"  {cond.label} rep {rep}: 0 polymer atoms")
-            except (AttributeError, ValueError, KeyError, OSError) as e:
-                logger.warning(f"  Error checking {cond.label} rep {rep}: {e}")
-                continue
-
-        return False
+        return condition_has_polymer(
+            cond,
+            polymer_selections=[settings.polymer_selection],
+            check_config=False,
+        )
 
     # === Private helpers: per-replicate metric computation ===
 

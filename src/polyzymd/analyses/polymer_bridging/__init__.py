@@ -1067,39 +1067,14 @@ class PolymerBridgingAnalysis(Analysis):
 
 
 def _condition_has_polymer(cond: Condition, polymer_selection: str = "chainID C") -> bool:
-    """Check whether a condition likely contains polymer atoms."""
-    sim_config = cond.sim_config
-    polymers = getattr(sim_config, "polymers", None)
-    if polymers is not None and getattr(polymers, "enabled", True):
-        return True
+    """Check whether a condition likely contains polymer atoms.
 
-    if hasattr(sim_config, "topology"):
-        topo = sim_config.topology
-        if hasattr(topo, "chains") and topo.chains:
-            chain_ids = [c.chain_id if hasattr(c, "chain_id") else c for c in topo.chains]
-            if "C" in chain_ids:
-                return True
+    Thin wrapper around :func:`polyzymd.analyses.shared.polymer_detection.condition_has_polymer`
+    preserved for backward compatibility with tests and historical imports.
+    """
+    from polyzymd.analyses.shared.polymer_detection import condition_has_polymer
 
-    try:
-        import MDAnalysis as mda
-
-        from polyzymd.analyses.shared.loader import TrajectoryLoader
-
-        loader = TrajectoryLoader(sim_config)
-        for rep in cond.replicates:
-            run_dir = sim_config.get_working_directory(rep)
-            topo_path = loader.find_topology(run_dir)
-            universe = mda.Universe(str(topo_path))
-            if len(universe.select_atoms(polymer_selection)) > 0:
-                return True
-    except ImportError:
-        return False
-    except (FileNotFoundError, OSError):
-        return False
-    except (ValueError, TypeError):
-        return False
-
-    return False
+    return condition_has_polymer(cond, polymer_selections=[polymer_selection])
 
 
 def _compute_bridging_statistics_from_frames(

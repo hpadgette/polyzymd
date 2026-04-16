@@ -766,12 +766,12 @@ class ExposureAnalysis(Analysis):
         bool
             True if polymer is configured and enabled.
         """
-        sim_config = cond.sim_config
-        if sim_config.polymers is None:
-            return False
-        if hasattr(sim_config.polymers, "enabled") and not sim_config.polymers.enabled:
-            return False
-        return True
+        from polyzymd.analyses.shared.polymer_detection import condition_has_polymer
+
+        # Exposure performs a config-only check: topology-based detection is
+        # skipped because no-polymer exposure comparisons should remain fast
+        # and must not require trajectory files.
+        return condition_has_polymer(cond, check_topology=False)
 
     @staticmethod
     def _compare_pair(
