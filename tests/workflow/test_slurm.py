@@ -16,6 +16,7 @@ from polyzymd.workflow.slurm import (
     BRIDGES2_GPU_TYPES,
     SlurmConfig,
     SlurmScriptGenerator,
+    _load_job_template,
 )
 
 # ---------------------------------------------------------------------------
@@ -327,12 +328,12 @@ class TestJobTemplateExitCodeHandling:
 
     def test_template_contains_exit_code_2_guard(self):
         """JOB_TEMPLATE must intercept exit code 2 before the generic fatal check."""
-        template = SlurmScriptGenerator.JOB_TEMPLATE
+        template = _load_job_template()
         assert "if [ $RC -eq 2 ]" in template
 
     def test_exit_code_2_does_not_resubmit(self):
         """The exit-code-2 block must exit 0 (no resubmit) and log CONCURRENT."""
-        template = SlurmScriptGenerator.JOB_TEMPLATE
+        template = _load_job_template()
         # Find the exit-code-2 block
         lines = template.splitlines()
         in_block = False
@@ -355,7 +356,7 @@ class TestJobTemplateExitCodeHandling:
         If the order were reversed, exit code 2 would be caught by the
         'RC -ne 0 && RC -ne 99' guard and treated as a fatal error.
         """
-        template = SlurmScriptGenerator.JOB_TEMPLATE
+        template = _load_job_template()
         pos_concurrent = template.index("if [ $RC -eq 2 ]")
         pos_fatal = template.index("if [ $RC -ne 0 ] && [ $RC -ne 99 ]")
         assert pos_concurrent < pos_fatal, (
@@ -368,7 +369,7 @@ class TestJobTemplateExitCodeHandling:
         Since exit code 2 is intercepted earlier, it never reaches this guard.
         This test documents the expected pattern.
         """
-        template = SlurmScriptGenerator.JOB_TEMPLATE
+        template = _load_job_template()
         assert "if [ $RC -ne 0 ] && [ $RC -ne 99 ]" in template
 
 

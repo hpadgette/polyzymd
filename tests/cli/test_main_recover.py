@@ -299,10 +299,10 @@ class TestCheckProgress:
 
     def test_slurm_template_guards_check_progress_errors(self):
         """SLURM template must NOT resubmit on check-progress error codes."""
-        from polyzymd.workflow.slurm import SlurmScriptGenerator
+        from polyzymd.workflow.slurm import _load_job_template
 
         # Access the job template
-        template = SlurmScriptGenerator.JOB_TEMPLATE
+        template = _load_job_template()
         # Must check for non-1 exit code before resubmitting
         assert "PROGRESS_RC -ne 1" in template
         # Must stop on error
