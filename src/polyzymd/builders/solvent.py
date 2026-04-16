@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -70,11 +70,11 @@ class CoSolvent:
 
     name: str
     smiles: str
-    volume_fraction: Optional[float] = None
-    concentration: Optional[float] = None
-    density: Optional[float] = None  # g/mL
+    volume_fraction: float | None = None
+    concentration: float | None = None
+    density: float | None = None  # g/mL
     residue_name: str = "COS"
-    molecule: Optional[Molecule] = field(default=None, repr=False)
+    molecule: Molecule | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         """Validate co-solvent specification.
@@ -125,7 +125,7 @@ class SolvationCounts:
     water: int
     na: int
     cl: int
-    co_solvents: List[Tuple[str, int]] = field(default_factory=list)
+    co_solvents: list[tuple[str, int]] = field(default_factory=list)
 
     @property
     def total_solvent_molecules(self) -> int:
@@ -148,7 +148,7 @@ class SolventComposition:
     """
 
     water_model: WaterModelType = "tip3p"
-    co_solvents: List[CoSolvent] = field(default_factory=list)
+    co_solvents: list[CoSolvent] = field(default_factory=list)
     nacl_concentration: float = 0.1  # mol/L
     kcl_concentration: float = 0.0
     mgcl2_concentration: float = 0.0
@@ -192,23 +192,23 @@ class SolventBuilder:
 
     def __init__(self) -> None:
         """Initialize the SolventBuilder."""
-        self._solvated_topology: Optional[Topology] = None
-        self._box_vectors: Optional[NDArray] = None
-        self._composition: Optional[SolventComposition] = None
-        self._solvation_counts: Optional[SolvationCounts] = None
+        self._solvated_topology: Topology | None = None
+        self._box_vectors: NDArray | None = None
+        self._composition: SolventComposition | None = None
+        self._solvation_counts: SolvationCounts | None = None
 
     @property
-    def solvated_topology(self) -> Optional[Topology]:
+    def solvated_topology(self) -> Topology | None:
         """Get the solvated topology."""
         return self._solvated_topology
 
     @property
-    def box_vectors(self) -> Optional[NDArray]:
+    def box_vectors(self) -> NDArray | None:
         """Get the box vectors of the solvated system."""
         return self._box_vectors
 
     @property
-    def solvation_counts(self) -> Optional[SolvationCounts]:
+    def solvation_counts(self) -> SolvationCounts | None:
         """Get the molecule counts from solvation.
 
         Returns:
@@ -220,7 +220,7 @@ class SolventBuilder:
     def solvate(
         self,
         topology: Topology,
-        composition: Optional[SolventComposition] = None,
+        composition: SolventComposition | None = None,
         padding: float = 1.2,
         box_shape: BoxShapeType = "rhombic_dodecahedron",
         target_density: float = 1.0,
@@ -334,7 +334,7 @@ class SolventBuilder:
         solvent_counts = [int(water_to_add), na_to_add, cl_to_add]
 
         # Track co-solvent counts for SolvationCounts
-        cosolvent_counts_list: List[Tuple[str, int]] = []
+        cosolvent_counts_list: list[tuple[str, int]] = []
 
         # Add co-solvents (using cached charges for consistency)
         for cosolvent in composition.co_solvents:

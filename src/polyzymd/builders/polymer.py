@@ -18,7 +18,7 @@ import logging
 import random
 from collections import Counter
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from openff.toolkit import Molecule
@@ -53,9 +53,9 @@ def canonical_sequence(sequence: str) -> str:
 
 def generate_random_sequence(
     length: int,
-    characters: List[str],
-    probabilities: List[float],
-    rng: Optional[random.Random] = None,
+    characters: list[str],
+    probabilities: list[float],
+    rng: random.Random | None = None,
 ) -> str:
     """Generate a random polymer sequence.
 
@@ -117,19 +117,19 @@ class PolymerBuilder:
 
     def __init__(
         self,
-        characters: List[str],
-        probabilities: List[float],
+        characters: list[str],
+        probabilities: list[float],
         length: int,
         type_prefix: str,
-        sdf_directory: Optional[Union[str, Path]] = None,
-        cache_directory: Optional[Union[str, Path]] = None,
+        sdf_directory: str | Path | None = None,
+        cache_directory: str | Path | None = None,
         allow_generation: bool = False,
         # New parameters for dynamic generation
         generation_mode: str = "cached",
-        monomer_smiles: Optional[Dict[str, str]] = None,
-        monomer_names: Optional[Dict[str, str]] = None,
-        residue_names: Optional[Dict[str, str]] = None,
-        reactions: Optional["ReactionConfig"] = None,
+        monomer_smiles: dict[str, str] | None = None,
+        monomer_names: dict[str, str] | None = None,
+        residue_names: dict[str, str] | None = None,
+        reactions: "ReactionConfig" | None = None,
         charger_type: str = "nagl",
         max_retries: int = 10,
     ) -> None:
@@ -193,17 +193,17 @@ class PolymerBuilder:
         self._monomer_group = None
 
         # State
-        self._loaded_molecules: Dict[str, Molecule] = {}
-        self._sequence_counts: Optional[Counter] = None
-        self._generated_sequences: Optional[List[str]] = None
+        self._loaded_molecules: dict[str, Molecule] = {}
+        self._sequence_counts: Counter | None = None
+        self._generated_sequences: list[str] | None = None
 
     @property
-    def characters(self) -> List[str]:
+    def characters(self) -> list[str]:
         """Get monomer characters."""
         return self._characters
 
     @property
-    def probabilities(self) -> List[float]:
+    def probabilities(self) -> list[float]:
         """Get monomer probabilities."""
         return self._probabilities
 
@@ -213,16 +213,16 @@ class PolymerBuilder:
         return self._length
 
     @property
-    def loaded_molecules(self) -> Dict[str, Molecule]:
+    def loaded_molecules(self) -> dict[str, Molecule]:
         """Get loaded polymer molecules keyed by canonical sequence."""
         return self._loaded_molecules
 
     @property
-    def sequence_counts(self) -> Optional[Counter]:
+    def sequence_counts(self) -> Counter | None:
         """Get counts of each unique sequence."""
         return self._sequence_counts
 
-    def build(self, count: int, seed: Optional[int] = None) -> Tuple[List[Molecule], List[str]]:
+    def build(self, count: int, seed: int | None = None) -> tuple[list[Molecule], list[str]]:
         """Generate random polymer sequences and load/create corresponding molecules.
 
         Args:
@@ -236,7 +236,7 @@ class PolymerBuilder:
             FileNotFoundError: If SDF file not found and generation not allowed.
         """
         if seed is not None:
-            rng: Optional[random.Random] = random.Random(seed)
+            rng: random.Random | None = random.Random(seed)
         else:
             rng = None
 
@@ -277,8 +277,8 @@ class PolymerBuilder:
         return molecules_for_packing, list(self._sequence_counts.values())
 
     def build_from_config(
-        self, config: "PolymerConfig", seed: Optional[int] = None
-    ) -> Tuple[List[Molecule], List[int]]:
+        self, config: "PolymerConfig", seed: int | None = None
+    ) -> tuple[list[Molecule], list[int]]:
         """Build polymers from a configuration object.
 
         This method extracts all configuration values and updates the builder
@@ -509,7 +509,7 @@ class PolymerBuilder:
 
         LOGGER.info("Dynamic polymer generation pipeline initialized")
 
-    def get_packing_info(self) -> Tuple[List[Molecule], List[int]]:
+    def get_packing_info(self) -> tuple[list[Molecule], list[int]]:
         """Get molecules and counts for PACKMOL packing.
 
         Returns:

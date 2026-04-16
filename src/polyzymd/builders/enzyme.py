@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING
 
 from openff.toolkit import Topology
 
@@ -39,20 +39,20 @@ class EnzymeBuilder:
 
     def __init__(self) -> None:
         """Initialize the EnzymeBuilder."""
-        self._topology: Optional[Topology] = None
-        self._pdb_path: Optional[Path] = None
+        self._topology: Topology | None = None
+        self._pdb_path: Path | None = None
 
     @property
-    def topology(self) -> Optional[Topology]:
+    def topology(self) -> Topology | None:
         """Get the loaded enzyme topology."""
         return self._topology
 
     @property
-    def pdb_path(self) -> Optional[Path]:
+    def pdb_path(self) -> Path | None:
         """Get the path to the loaded PDB file."""
         return self._pdb_path
 
-    def build(self, pdb_path: Union[str, Path]) -> Topology:
+    def build(self, pdb_path: str | Path) -> Topology:
         """Load an enzyme structure from a PDB file.
 
         Args:

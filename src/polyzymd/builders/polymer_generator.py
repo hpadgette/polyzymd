@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING
 
 from polymerist.genutils.fileutils.pathutils import assemble_path
 from polymerist.mdtools.openfftools.partition import partition
@@ -155,9 +155,9 @@ class PolymerGenerator:
     def _build_polymer_structure(
         self,
         sequence: str,
-        monomer_names: Dict[str, str],
-        residue_names: Optional[Dict[str, str]] = None,
-    ) -> Tuple[any, Path]:
+        monomer_names: dict[str, str],
+        residue_names: dict[str, str] | None = None,
+    ) -> tuple[any, Path]:
         """Build a polymer 3D structure from sequence.
 
         The sequence parameter should be a string of block identifiers (e.g., "ABCAB")
@@ -242,9 +242,9 @@ class PolymerGenerator:
 
     def _build_resname_map(
         self,
-        monomer_names: Dict[str, str],
-        residue_names: Optional[Dict[str, str]] = None,
-    ) -> Dict[str, str]:
+        monomer_names: dict[str, str],
+        residue_names: dict[str, str] | None = None,
+    ) -> dict[str, str]:
         """Build residue name mapping for PDB output.
 
         Args:
@@ -275,7 +275,7 @@ class PolymerGenerator:
     def _make_polymer_filename(
         self,
         sequence: str,
-        monomer_names: Dict[str, str],
+        monomer_names: dict[str, str],
         charged: bool = True,
     ) -> str:
         """Create a descriptive filename for a polymer.
@@ -308,8 +308,8 @@ class PolymerGenerator:
     def generate_polymer(
         self,
         sequence: str,
-        monomer_names: Dict[str, str],
-        residue_names: Optional[Dict[str, str]] = None,
+        monomer_names: dict[str, str],
+        residue_names: dict[str, str] | None = None,
         force_regenerate: bool = False,
     ) -> "OFFMolecule":
         """Generate a complete, charged polymer molecule.
@@ -384,10 +384,10 @@ class PolymerGenerator:
 
     def generate_polymers_batch(
         self,
-        sequences: List[str],
-        monomer_names: Dict[str, str],
-        residue_names: Optional[Dict[str, str]] = None,
-    ) -> Dict[str, "OFFMolecule"]:
+        sequences: list[str],
+        monomer_names: dict[str, str],
+        residue_names: dict[str, str] | None = None,
+    ) -> dict[str, "OFFMolecule"]:
         """Generate multiple polymers (sequential processing).
 
         Args:
@@ -413,8 +413,8 @@ class PolymerGenerator:
     def get_cached_polymer(
         self,
         sequence: str,
-        monomer_names: Dict[str, str],
-    ) -> Optional["OFFMolecule"]:
+        monomer_names: dict[str, str],
+    ) -> "OFFMolecule" | None:
         """Load a polymer from cache if it exists.
 
         Args:

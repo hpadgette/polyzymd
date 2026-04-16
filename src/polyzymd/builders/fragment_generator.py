@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 from polymerist.genutils.iteration import sort_dict_by_keys
 from polymerist.polymers.monomers import MonomerGroup
@@ -70,9 +69,9 @@ class FragmentGenerator:
         self.cache_directory = Path(cache_directory)
 
         # Lazy-loaded reactions
-        self._initiation_rxn: Optional[AnnotatedReaction] = None
-        self._polymerization_rxn: Optional[AnnotatedReaction] = None
-        self._termination_rxn: Optional[AnnotatedReaction] = None
+        self._initiation_rxn: AnnotatedReaction | None = None
+        self._polymerization_rxn: AnnotatedReaction | None = None
+        self._termination_rxn: AnnotatedReaction | None = None
 
         # Validate paths exist
         self._validate_paths()
@@ -140,10 +139,10 @@ class FragmentGenerator:
 
     def _find_parent_monomer(
         self,
-        monomers: Dict[str, Chem.Mol],
+        monomers: dict[str, Chem.Mol],
         query_mol: Chem.Mol,
         threshold: float = 0.77,
-    ) -> Optional[str]:
+    ) -> str | None:
         """Find the parent monomer that contains a given fragment.
 
         Args:
@@ -161,7 +160,7 @@ class FragmentGenerator:
 
     def generate_fragments(
         self,
-        monomer_smiles: Dict[str, str],
+        monomer_smiles: dict[str, str],
         polymerization_depth: int = 5,
         match_threshold: float = 0.77,
     ) -> MonomerGroup:
@@ -187,7 +186,7 @@ class FragmentGenerator:
         logger.info(f"Generating fragments for {len(monomer_smiles)} monomers")
 
         # Step 1: Convert SMILES to RDKit molecules
-        monomers: Dict[str, Chem.Mol] = {
+        monomers: dict[str, Chem.Mol] = {
             name: explicit_mol_from_SMILES(smiles) for name, smiles in monomer_smiles.items()
         }
 
@@ -219,7 +218,7 @@ class FragmentGenerator:
         logger.info(f"Generated {len(activated_monomers)} activated monomers")
 
         # Step 3: Name activated monomers by parent
-        activated_named_monomers: Dict[str, Chem.Mol] = {}
+        activated_named_monomers: dict[str, Chem.Mol] = {}
         for canon_smiles, fragment_mol in activated_monomers.items():
             query_mol = Chem.MolFromSmarts(canon_smiles)
             parent_name = self._find_parent_monomer(monomers, query_mol, threshold=match_threshold)
@@ -249,9 +248,9 @@ class FragmentGenerator:
         from collections import Counter, defaultdict
         from string import ascii_lowercase
 
-        named_fragments: Dict[str, Smiles] = {}
-        one_site_candidates: Dict[str, List[Smiles]] = defaultdict(list)
-        fragment_name_modifiers: Dict[str, Counter] = defaultdict(Counter)
+        named_fragments: dict[str, Smiles] = {}
+        one_site_candidates: dict[str, list[Smiles]] = defaultdict(list)
+        fragment_name_modifiers: dict[str, Counter] = defaultdict(Counter)
 
         for canon_smiles, fragment_mol in activated_fragments.items():
             functionality = get_num_ports(fragment_mol)
@@ -307,10 +306,10 @@ class FragmentGenerator:
 
     def _terminate_one_site_fragments(
         self,
-        one_site_candidates: Dict[str, List[Smiles]],
-        monomers: Dict[str, Chem.Mol],
+        one_site_candidates: dict[str, list[Smiles]],
+        monomers: dict[str, Chem.Mol],
         match_threshold: float,
-    ) -> Dict[str, Smiles]:
+    ) -> dict[str, Smiles]:
         """Terminate 1-site fragment candidates to restore the terminal alkene.
 
         Each monomer may produce two structural isomers of its 1-site fragment
@@ -335,7 +334,7 @@ class FragmentGenerator:
             Only monomers for which termination produced a product are included.
         """
         # Build the pool: one molecule per isomer + HCl
-        pool: Dict[str, Chem.Mol] = {}
+        pool: dict[str, Chem.Mol] = {}
         for parent_name, smiles_list in one_site_candidates.items():
             for smiles in smiles_list:
                 pool[smiles] = explicit_mol_from_SMILES(smiles)
@@ -358,7 +357,7 @@ class FragmentGenerator:
         raw_output.pop("Cl", None)
 
         # Match each surviving product back to its parent monomer
-        result: Dict[str, Smiles] = {}
+        result: dict[str, Smiles] = {}
         for canon_smiles, fragment_mol in raw_output.items():
             if get_num_ports(fragment_mol) != 1:
                 continue
@@ -392,7 +391,7 @@ class FragmentGenerator:
 
     def load_or_generate(
         self,
-        monomer_smiles: Dict[str, str],
+        monomer_smiles: dict[str, str],
         type_prefix: str,
         force_regenerate: bool = False,
     ) -> MonomerGroup:

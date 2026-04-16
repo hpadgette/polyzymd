@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any
 
 from openff.interchange import Interchange
 from openff.toolkit import ForceField, Molecule, Topology
@@ -69,18 +69,18 @@ class SystemBuilder:
         # Sub-builders
         self._enzyme_builder = EnzymeBuilder()
         self._substrate_builder = SubstrateBuilder()
-        self._polymer_builder: Optional[PolymerBuilder] = None
+        self._polymer_builder: PolymerBuilder | None = None
         self._solvent_builder = SolventBuilder()
 
         # State
-        self._enzyme_topology: Optional[Topology] = None
-        self._substrate_molecule: Optional[Molecule] = None
-        self._polymer_molecules: List[Molecule] = []
-        self._polymer_counts: List[int] = []
-        self._combined_topology: Optional[Topology] = None
-        self._solvated_topology: Optional[Topology] = None
-        self._interchange: Optional[Interchange] = None
-        self._working_dir: Optional[Path] = None
+        self._enzyme_topology: Topology | None = None
+        self._substrate_molecule: Molecule | None = None
+        self._polymer_molecules: list[Molecule] = []
+        self._polymer_counts: list[int] = []
+        self._combined_topology: Topology | None = None
+        self._solvated_topology: Topology | None = None
+        self._interchange: Interchange | None = None
+        self._working_dir: Path | None = None
 
         # Molecule count tracking for PDB chain/residue assignment
         # These are set during build and used by _assign_pdb_identifiers()
@@ -89,12 +89,12 @@ class SystemBuilder:
         self._n_polymer_chains: int = 0
 
     @property
-    def interchange(self) -> Optional[Interchange]:
+    def interchange(self) -> Interchange | None:
         """Get the created Interchange object."""
         return self._interchange
 
     @property
-    def solvated_topology(self) -> Optional[Topology]:
+    def solvated_topology(self) -> Topology | None:
         """Get the solvated topology."""
         return self._solvated_topology
 
@@ -115,7 +115,7 @@ class SystemBuilder:
         builder._config = config
         return builder
 
-    def build_enzyme(self, pdb_path: Union[str, Path]) -> Topology:
+    def build_enzyme(self, pdb_path: str | Path) -> Topology:
         """Build the enzyme component.
 
         Args:
@@ -130,7 +130,7 @@ class SystemBuilder:
 
     def build_substrate(
         self,
-        sdf_path: Union[str, Path],
+        sdf_path: str | Path,
         conformer_index: int = 0,
         charge_method: str = "nagl",
         residue_name: str = "LIG",
@@ -157,23 +157,23 @@ class SystemBuilder:
 
     def build_polymers(
         self,
-        characters: List[str],
-        probabilities: List[float],
+        characters: list[str],
+        probabilities: list[float],
         length: int,
         count: int,
         type_prefix: str,
-        sdf_directory: Optional[Union[str, Path]] = None,
-        seed: Optional[int] = None,
+        sdf_directory: str | Path | None = None,
+        seed: int | None = None,
         # New parameters for dynamic generation
         generation_mode: str = "cached",
-        monomer_smiles: Optional[Dict[str, str]] = None,
-        monomer_names: Optional[Dict[str, str]] = None,
-        residue_names: Optional[Dict[str, str]] = None,
-        reactions: Optional[Any] = None,
+        monomer_smiles: dict[str, str] | None = None,
+        monomer_names: dict[str, str] | None = None,
+        residue_names: dict[str, str] | None = None,
+        reactions: Any | None = None,
         charger_type: str = "nagl",
         max_retries: int = 10,
-        cache_directory: Optional[Union[str, Path]] = None,
-    ) -> Tuple[List[Molecule], List[int]]:
+        cache_directory: str | Path | None = None,
+    ) -> tuple[list[Molecule], list[int]]:
         """Build polymer components.
 
         Supports two generation modes:
@@ -262,8 +262,8 @@ class SystemBuilder:
         padding: float = 2.0,
         tolerance: float = 2.0,
         movebadrandom: bool = False,
-        working_directory: Optional[Union[str, Path]] = None,
-        box_vectors_nm: Optional[List[float]] = None,
+        working_directory: str | Path | None = None,
+        box_vectors_nm: list[float] | None = None,
     ) -> Topology:
         """Pack polymers around the combined solute topology.
 
@@ -343,7 +343,7 @@ class SystemBuilder:
 
     def solvate(
         self,
-        composition: Optional[SolventComposition] = None,
+        composition: SolventComposition | None = None,
         padding: float = 0.9,
         box_shape: str = "rhombic_dodecahedron",
     ) -> Topology:
@@ -433,7 +433,7 @@ class SystemBuilder:
 
         return self._interchange
 
-    def _build_molecule_name_mapping(self) -> Dict[str, str]:
+    def _build_molecule_name_mapping(self) -> dict[str, str]:
         """Build SMILES -> friendly name mapping for logging.
 
         Creates a mapping from molecule SMILES to human-readable names
@@ -450,7 +450,7 @@ class SystemBuilder:
                 "CS(=O)C": "dmso",
             }
         """
-        name_map: Dict[str, str] = {}
+        name_map: dict[str, str] = {}
 
         # Add enzyme name from config or default
         if self._enzyme_topology:
@@ -486,7 +486,7 @@ class SystemBuilder:
 
         return name_map
 
-    def _build_charge_template_mapping(self, water_mol: Molecule) -> Dict[str, Molecule]:
+    def _build_charge_template_mapping(self, water_mol: Molecule) -> dict[str, Molecule]:
         """Build SMILES -> charge template molecule mapping.
 
         Creates a mapping from molecule SMILES to template molecules with
@@ -498,7 +498,7 @@ class SystemBuilder:
         Returns:
             Dictionary mapping SMILES strings to charged template molecules.
         """
-        smiles_to_template: Dict[str, Molecule] = {}
+        smiles_to_template: dict[str, Molecule] = {}
 
         # Add water
         smiles_to_template[water_mol.to_smiles()] = water_mol
@@ -539,7 +539,7 @@ class SystemBuilder:
         """
         # Build charge templates: one per unique species
         t0 = time.perf_counter()
-        charge_from: List[Molecule] = [water_mol]
+        charge_from: list[Molecule] = [water_mol]
 
         seen_smiles: set = set()
         for mol in self._polymer_molecules:
@@ -637,9 +637,9 @@ class SystemBuilder:
         # ── Step 0: Cache to_smiles() for every molecule in ONE pass ──
         # molecule.to_smiles() is expensive; previous code called it 3×.
         t0 = time.perf_counter()
-        mol_id_to_smiles: Dict[int, str] = {}
-        smiles_counts: Dict[str, int] = {}
-        first_mol_for_smiles: Dict[str, Molecule] = {}
+        mol_id_to_smiles: dict[int, str] = {}
+        smiles_counts: dict[str, int] = {}
+        first_mol_for_smiles: dict[str, Molecule] = {}
 
         for molecule in self._solvated_topology.molecules:
             mid = id(molecule)
@@ -655,7 +655,7 @@ class SystemBuilder:
         )
 
         # ── Step 1: Prepare per-type metadata (no parameterisation yet) ──
-        smiles_info: Dict[str, dict] = {}
+        smiles_info: dict[str, dict] = {}
         for mol_smiles, count in smiles_counts.items():
             display_name = smiles_to_name.get(mol_smiles, mol_smiles[:50] + "...")
             LOGGER.info(f"  {display_name}: {count} instance(s)")
@@ -673,11 +673,11 @@ class SystemBuilder:
         # ── Step 2: Create Interchanges in ORIGINAL TOPOLOGY ORDER ──
         # Group consecutive molecules of the same type into single batches.
         t1 = time.perf_counter()
-        all_interchanges: List[Interchange] = []
-        interchange_names: List[str] = []
+        all_interchanges: list[Interchange] = []
+        interchange_names: list[str] = []
 
         current_smiles: str | None = None
-        current_batch: List[Molecule] = []
+        current_batch: list[Molecule] = []
 
         def flush_batch():
             """Create interchange for current batch and add to list."""
@@ -932,8 +932,8 @@ class SystemBuilder:
 
     def save_topology(
         self,
-        path: Union[str, Path],
-        topology: Optional[Topology] = None,
+        path: str | Path,
+        topology: Topology | None = None,
     ) -> None:
         """Save a topology to PDB file.
 
@@ -962,8 +962,8 @@ class SystemBuilder:
     def build_from_config(
         self,
         config: "SimulationConfig",
-        working_dir: Optional[Union[str, Path]] = None,
-        polymer_seed: Optional[int] = None,
+        working_dir: str | Path | None = None,
+        polymer_seed: int | None = None,
     ) -> Interchange:
         """Build the complete system from a configuration.
 
@@ -1079,7 +1079,7 @@ class SystemBuilder:
 
         return self._interchange
 
-    def get_openmm_components(self) -> Tuple[Any, Any, Any]:
+    def get_openmm_components(self) -> tuple[Any, Any, Any]:
         """Extract OpenMM components from the Interchange.
 
         Returns:
@@ -1120,11 +1120,11 @@ class SystemBuilder:
 
     def export_to_gromacs(
         self,
-        output_dir: Union[str, Path],
-        prefix: Optional[str] = None,
+        output_dir: str | Path,
+        prefix: str | None = None,
         gmx_command: str = "gmx",
         generate_mdps: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Export the system to GROMACS format with full simulation setup.
 
         Generates a complete GROMACS simulation setup including:
@@ -1224,7 +1224,7 @@ class SystemBuilder:
         self,
         output_dir: Path,
         prefix: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Export minimal GROMACS files (coordinates and topology only).
 
         This is the legacy export mode used when no config is available

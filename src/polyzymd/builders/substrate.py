@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Literal, Optional, Union
+from typing import TYPE_CHECKING, Literal
 
 from openff.toolkit import Molecule
 
@@ -43,34 +43,34 @@ class SubstrateBuilder:
 
     def __init__(self) -> None:
         """Initialize the SubstrateBuilder."""
-        self._molecule: Optional[Molecule] = None
-        self._all_conformers: Optional[List[Molecule]] = None
-        self._sdf_path: Optional[Path] = None
-        self._conformer_index: Optional[int] = None
+        self._molecule: Molecule | None = None
+        self._all_conformers: list[Molecule] | None = None
+        self._sdf_path: Path | None = None
+        self._conformer_index: int | None = None
 
     @property
-    def molecule(self) -> Optional[Molecule]:
+    def molecule(self) -> Molecule | None:
         """Get the loaded and charged substrate molecule."""
         return self._molecule
 
     @property
-    def all_conformers(self) -> Optional[List[Molecule]]:
+    def all_conformers(self) -> list[Molecule] | None:
         """Get all conformers loaded from the SDF file."""
         return self._all_conformers
 
     @property
-    def sdf_path(self) -> Optional[Path]:
+    def sdf_path(self) -> Path | None:
         """Get the path to the loaded SDF file."""
         return self._sdf_path
 
     @property
-    def conformer_index(self) -> Optional[int]:
+    def conformer_index(self) -> int | None:
         """Get the index of the selected conformer."""
         return self._conformer_index
 
     def build(
         self,
-        sdf_path: Union[str, Path],
+        sdf_path: str | Path,
         conformer_index: int = 0,
         charge_method: ChargeMethodType = "nagl",
         residue_name: str = "LIG",
