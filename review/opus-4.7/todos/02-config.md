@@ -25,7 +25,21 @@
 2. `refactor(config): convert PluginSettingsContainer to field-level validators`
 3. `refactor(config): convert PlotSettings to field-level validators`
 4. `refactor(config): extract SimulationLayout from SimulationConfig`
-5. `feat(config): discriminated union for engine configuration`
+5. ~~`feat(config): discriminated union for engine configuration`~~ **DEFERRED**
+
+   Finding m2 proposed a discriminated union keyed on
+   ``engine: Literal["openmm", "gromacs"]`` to replace the current flat
+   ``engine: str`` selector + always-present ``openmm:`` / ``gromacs:`` blocks.
+   Audit showed 164 Python call sites reference ``.engine``, ``config.openmm.*``,
+   or ``config.gromacs.*``, and every existing user ``config.yaml`` in the wild
+   uses the flat schema.  A true discriminated union would turn
+   ``engine: openmm`` + ``openmm: {platform: CUDA}`` into
+   ``engine: {type: openmm, platform: CUDA}`` — a breaking YAML schema change
+   for a MINOR typing improvement.  The current structure already provides
+   separate Pydantic models per engine (OpenMMEngineConfig,
+   GromacsEngineConfig); the only missing benefit is Pydantic v2 tagged-union
+   narrowing, which is worth less than the migration cost.  Revisit if/when a
+   v2.0 is planned.
 6. `refactor(templates): extract YAML template to Jinja2 with per-plugin example_yaml`
 7. `chore(config): modernize type annotations`
 
