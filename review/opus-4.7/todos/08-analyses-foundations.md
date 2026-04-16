@@ -1,7 +1,24 @@
-# Pass 8 — `analyses/` Foundations (Best Module)
+# Pass 8 — `analyses/` Foundations (Best Module) — CLOSED
 
+**Status:** ✅ All accepted findings addressed. Pass closed.
 **FINDINGS.md:** L1814–2257 | **Rubric:** **4.17★** (SO 4, AR 5, PY 4, EX 4, CM 4, SC 4)
 **Files:** `src/polyzymd/analyses/{base,orchestrator,stats,discovery}.py`, `analyses/shared/`
+
+## Resolution Summary
+
+| Item | Status | Commit |
+|---|---|---|
+| B1 config_hash warning string | ✅ Fixed | `b8bfbce` |
+| M1 split `base.py` into subpackage | ✅ Fixed | `4fc827d` |
+| M2 JSONPersistenceMixin | ✅ Fixed | `b9a3fb1` |
+| M3 extract `_resolve_effective_control` | ✅ Fixed | `27a7f86` |
+| m1 `execution_cost_hint` typed Literal | ✅ Fixed | `8be79e1` |
+| m2 remove `PlotContext.__post_init__` | ❌ Declined — reviewer premise factually wrong. `default_factory` only fires when the field is *omitted*, not when `None` is explicitly passed. `__post_init__` materializes `None → PlotSettings()` and type-checks the value, which the orchestrator relies on when callers pass `plot_settings=None` explicitly. Removing it would break the "never-None" guarantee documented on `PlotContext.plot_settings`. |
+| m3 idempotent orchestrator auto-save | ✅ Fixed | `21aabb9` |
+| NIT discovery warn-and-skip | ✅ Fixed | `b7aeda7` |
+
+M3 `_resolve_figures_dir` extraction: the reviewer's "3 places" count was not substantiated on inspection — the helper already exists where needed. Not pursued.
+
 
 ## Findings
 

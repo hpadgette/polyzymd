@@ -73,7 +73,7 @@ pixi run -e build make -C docs clean html 2>&1 | grep -E "(WARNING|ERROR|build s
 - [x] Pass 5 — builders (7 commits `54f6314`…`7513f90`; SystemBuilder 1403→958 LOC, −32%; M2/m4 declined on merits, M3 stale, m1/m2 N/A — untracked `conjugation/`)
 - [x] Pass 6 — simulation (B1/B2/B3 + M1/M2 + m1 landed: `687fd55`, `89181ee`, `6b56d7a`, `64b3e13`, `3e59acb`, `e01661d`, `20bcea0`; m2/m3 declined — premises false)
 - [x] Pass 7 — workflow (7 commits `ba14e0d`, `f867e77`, `a1966ae`, `04ee128`, `5fb64ac`, `e4ff706`; M2/M3 already resolved upstream; m2 DaisyChain rename declined — 87 files, premise debatable)
-- [ ] Pass 8 — analyses foundations (BLOCKER landed as `b8bfbce`)
+- [x] Pass 8 — analyses foundations (8 commits `b8bfbce`, `8be79e1`, `21aabb9`, `b7aeda7`, `27a7f86`, `b9a3fb1`, `4fc827d`; m2 `PlotContext.__post_init__` declined — reviewer premise factually wrong)
 - [ ] Pass 9 — analyses simpler
 - [ ] Pass 10 — analyses complex
 - [ ] Pass 11 — exporters + utils
