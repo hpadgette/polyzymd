@@ -17,14 +17,13 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, FrozenSet, List, Optional, Set
 
 from openmm.app import Topology as OpenMMTopology
 
 logger = logging.getLogger(__name__)
 
 # Predefined atom group names
-PREDEFINED_GROUPS: FrozenSet[str] = frozenset(
+PREDEFINED_GROUPS: frozenset[str] = frozenset(
     {
         # Protein/Enzyme groups
         "protein_heavy",
@@ -43,12 +42,12 @@ PREDEFINED_GROUPS: FrozenSet[str] = frozenset(
 )
 
 # Backbone atom names (standard amino acids)
-BACKBONE_ATOM_NAMES: FrozenSet[str] = frozenset({"N", "CA", "C", "O"})
+BACKBONE_ATOM_NAMES: frozenset[str] = frozenset({"N", "CA", "C", "O"})
 
 # Common water residue names across PDB / Amber / CHARMM / GROMACS conventions.
 # SOL is the GROMACS default for SPC/TIP3P water and must be recognized here
 # so exports to GROMACS round-trip through the solvent selector cleanly.
-WATER_RESIDUE_NAMES: FrozenSet[str] = frozenset(
+WATER_RESIDUE_NAMES: frozenset[str] = frozenset(
     {
         "HOH",
         "WAT",
@@ -63,7 +62,7 @@ WATER_RESIDUE_NAMES: FrozenSet[str] = frozenset(
 )
 
 # Common ion residue names
-ION_RESIDUE_NAMES: FrozenSet[str] = frozenset(
+ION_RESIDUE_NAMES: frozenset[str] = frozenset(
     {
         "NA",
         "CL",
@@ -92,7 +91,7 @@ ION_RESIDUE_NAMES: FrozenSet[str] = frozenset(
 )
 
 # Hydrogen element indicators
-HYDROGEN_ELEMENTS: FrozenSet[str] = frozenset({"H"})
+HYDROGEN_ELEMENTS: frozenset[str] = frozenset({"H"})
 
 
 @dataclass
@@ -235,8 +234,8 @@ class AtomGroupResolver:
         self._info = component_info
 
         # Build atom index lookup tables (lazy-initialized)
-        self._atoms_by_chain: Optional[Dict[str, List[int]]] = None
-        self._atom_data: Optional[List[Dict]] = None
+        self._atoms_by_chain: dict[str, list[int]] | None = None
+        self._atom_data: list[dict] | None = None
 
     def _build_lookup_tables(self) -> None:
         """Build internal lookup tables for atom properties."""
@@ -271,7 +270,7 @@ class AtomGroupResolver:
                 self._atoms_by_chain[chain_id] = []
             self._atoms_by_chain[chain_id].append(atom.index)
 
-    def resolve(self, group_name: str) -> List[int]:
+    def resolve(self, group_name: str) -> list[int]:
         """Resolve a predefined group name to atom indices.
 
         Args:
@@ -314,15 +313,15 @@ class AtomGroupResolver:
             # Should not reach here due to validation above
             raise ValueError(f"Unhandled group name: {group_name}")
 
-    def _is_heavy_atom(self, atom_info: Dict) -> bool:
+    def _is_heavy_atom(self, atom_info: dict) -> bool:
         """Check if an atom is a heavy atom (not hydrogen)."""
         return atom_info["element"] not in HYDROGEN_ELEMENTS
 
-    def _get_chain_atoms(self, chain_id: str) -> List[int]:
+    def _get_chain_atoms(self, chain_id: str) -> list[int]:
         """Get all atom indices for a specific chain."""
         return self._atoms_by_chain.get(chain_id, [])
 
-    def _get_protein_heavy(self) -> List[int]:
+    def _get_protein_heavy(self) -> list[int]:
         """Get all non-hydrogen protein atoms."""
         if not self._info.has_protein:
             logger.warning("No protein atoms in system - 'protein_heavy' group is empty")
@@ -338,7 +337,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'protein_heavy': {len(heavy_atoms)} atoms")
         return heavy_atoms
 
-    def _get_protein_backbone(self) -> List[int]:
+    def _get_protein_backbone(self) -> list[int]:
         """Get protein backbone atoms (N, CA, C, O)."""
         if not self._info.has_protein:
             logger.warning("No protein atoms in system - 'protein_backbone' group is empty")
@@ -355,7 +354,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'protein_backbone': {len(backbone_atoms)} atoms")
         return backbone_atoms
 
-    def _get_protein_calpha(self) -> List[int]:
+    def _get_protein_calpha(self) -> list[int]:
         """Get protein alpha carbon atoms only."""
         if not self._info.has_protein:
             logger.warning("No protein atoms in system - 'protein_calpha' group is empty")
@@ -371,7 +370,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'protein_calpha': {len(calpha_atoms)} atoms")
         return calpha_atoms
 
-    def _get_ligand_heavy(self) -> List[int]:
+    def _get_ligand_heavy(self) -> list[int]:
         """Get all non-hydrogen ligand/substrate atoms."""
         if not self._info.has_substrate:
             logger.warning("No substrate atoms in system - 'ligand_heavy' group is empty")
@@ -387,7 +386,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'ligand_heavy': {len(heavy_atoms)} atoms")
         return heavy_atoms
 
-    def _get_polymer_heavy(self) -> List[int]:
+    def _get_polymer_heavy(self) -> list[int]:
         """Get all non-hydrogen polymer atoms."""
         if not self._info.has_polymers:
             logger.warning("No polymer atoms in system - 'polymer_heavy' group is empty")
@@ -403,7 +402,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'polymer_heavy': {len(heavy_atoms)} atoms")
         return heavy_atoms
 
-    def _get_solvent_chain_ids(self) -> Set[str]:
+    def _get_solvent_chain_ids(self) -> set[str]:
         """Get all chain IDs that belong to solvent."""
         # Solvent starts at the configured chain and goes through all remaining
         start_ord = ord(self._info.solvent_start_chain_id)
@@ -415,7 +414,7 @@ class AtomGroupResolver:
 
         return solvent_chains
 
-    def _get_solvent(self) -> List[int]:
+    def _get_solvent(self) -> list[int]:
         """Get all solvent atoms (water + ions + co-solvents)."""
         solvent_chains = self._get_solvent_chain_ids()
         solvent_atoms = []
@@ -426,7 +425,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'solvent': {len(solvent_atoms)} atoms")
         return solvent_atoms
 
-    def _get_water_only(self) -> List[int]:
+    def _get_water_only(self) -> list[int]:
         """Get water molecule atoms only."""
         solvent_chains = self._get_solvent_chain_ids()
         water_atoms = []
@@ -440,7 +439,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'water_only': {len(water_atoms)} atoms")
         return water_atoms
 
-    def _get_ions_only(self) -> List[int]:
+    def _get_ions_only(self) -> list[int]:
         """Get ion atoms only."""
         solvent_chains = self._get_solvent_chain_ids()
         ion_atoms = []
@@ -454,7 +453,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'ions_only': {len(ion_atoms)} atoms")
         return ion_atoms
 
-    def _get_cosolvents_only(self) -> List[int]:
+    def _get_cosolvents_only(self) -> list[int]:
         """Get co-solvent atoms only (not water, not ions)."""
         solvent_chains = self._get_solvent_chain_ids()
         cosolvent_atoms = []
@@ -471,7 +470,7 @@ class AtomGroupResolver:
         logger.debug(f"Resolved 'cosolvents_only': {len(cosolvent_atoms)} atoms")
         return cosolvent_atoms
 
-    def get_group_summary(self) -> Dict[str, int]:
+    def get_group_summary(self) -> dict[str, int]:
         """Get a summary of atom counts for all predefined groups.
 
         Returns:

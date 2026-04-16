@@ -31,7 +31,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 
 from openmm import CustomBondForce, HarmonicBondForce, System
 from openmm.app import Topology as OpenMMTopology
@@ -78,9 +78,9 @@ class AtomSelection:
     """
 
     selection: str
-    description: Optional[str] = None
+    description: str | None = None
 
-    def resolve(self, topology: OpenMMTopology) -> List[int]:
+    def resolve(self, topology: OpenMMTopology) -> list[int]:
         """Resolve the selection to atom indices.
 
         For OpenMM topologies, we parse the selection string and
@@ -98,7 +98,7 @@ class AtomSelection:
         return _parse_selection(self.selection, topology)
 
 
-def _parse_selection(selection: str, topology: OpenMMTopology) -> List[int]:
+def _parse_selection(selection: str, topology: OpenMMTopology) -> list[int]:
     """Parse an MDAnalysis-style selection string for OpenMM topology.
 
     Supports a subset of MDAnalysis selection syntax:
@@ -142,7 +142,7 @@ def _parse_selection(selection: str, topology: OpenMMTopology) -> List[int]:
             }
         )
 
-    def evaluate_simple(tokens: List[str], start: int) -> Tuple[set, int]:
+    def evaluate_simple(tokens: list[str], start: int) -> tuple[set, int]:
         """Evaluate a simple selection (keyword value)."""
         if start >= len(tokens):
             return set(), start
@@ -202,7 +202,7 @@ def _parse_selection(selection: str, topology: OpenMMTopology) -> List[int]:
 
         return matching, start + 2
 
-    def evaluate_and(tokens: List[str], start: int) -> Tuple[set, int]:
+    def evaluate_and(tokens: list[str], start: int) -> tuple[set, int]:
         """Evaluate AND expressions."""
         result, pos = evaluate_simple(tokens, start)
 
@@ -212,7 +212,7 @@ def _parse_selection(selection: str, topology: OpenMMTopology) -> List[int]:
 
         return result, pos
 
-    def evaluate_or(tokens: List[str], start: int) -> Tuple[set, int]:
+    def evaluate_or(tokens: list[str], start: int) -> tuple[set, int]:
         """Evaluate OR expressions."""
         result, pos = evaluate_and(tokens, start)
 
@@ -267,7 +267,7 @@ class RestraintDefinition:
     )
     enabled: bool = True
 
-    def apply(self, topology: OpenMMTopology, system: System) -> Optional[int]:
+    def apply(self, topology: OpenMMTopology, system: System) -> int | None:
         """Apply this restraint to an OpenMM system.
 
         Args:
@@ -378,7 +378,7 @@ class RestraintFactory:
     """
 
     @staticmethod
-    def from_config(config: Dict[str, Any]) -> RestraintDefinition:
+    def from_config(config: dict[str, Any]) -> RestraintDefinition:
         """Create a RestraintDefinition from a configuration dictionary.
 
         Args:
@@ -483,8 +483,8 @@ class RestraintFactory:
 
 
 def apply_restraints(
-    restraints: List[RestraintDefinition], topology: OpenMMTopology, system: System
-) -> List[int]:
+    restraints: list[RestraintDefinition], topology: OpenMMTopology, system: System
+) -> list[int]:
     """Apply multiple restraints to a system.
 
     Args:

@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any
 
 from openmm import unit as openmm_unit
 from openmm.unit import Quantity
@@ -21,7 +21,7 @@ from openmm.unit import Quantity
 # =============================================================================
 
 
-def quantity_to_dict(q: Quantity) -> Dict[str, Any]:
+def quantity_to_dict(q: Quantity) -> dict[str, Any]:
     """Convert an OpenMM Quantity to a serializable dictionary.
 
     Parameters
@@ -62,7 +62,7 @@ def quantity_to_dict(q: Quantity) -> Dict[str, Any]:
     return {"__class__": "Quantity", "__values__": {"value": value, "unit": unit_str}}
 
 
-def quantity_from_dict(d: Dict[str, Any]) -> Quantity:
+def quantity_from_dict(d: dict[str, Any]) -> Quantity:
     """Restore an OpenMM Quantity from a serialized dictionary.
 
     Args:
@@ -127,7 +127,7 @@ class ThermostatParameters:
     timescale: Quantity = field(default_factory=lambda: 1.0 / openmm_unit.picosecond)
     thermostat: str = "LangevinMiddle"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         return {
             "__class__": "ThermostatParameters",
@@ -139,7 +139,7 @@ class ThermostatParameters:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "ThermostatParameters":
+    def from_dict(cls, d: dict[str, Any]) -> "ThermostatParameters":
         """Deserialize from dictionary."""
         values = d.get("__values__", d)
         return cls(
@@ -165,7 +165,7 @@ class BarostatParameters:
     update_frequency: int = 25
     barostat: str = "MC"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         return {
             "__class__": "BarostatParameters",
@@ -178,7 +178,7 @@ class BarostatParameters:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "BarostatParameters":
+    def from_dict(cls, d: dict[str, Any]) -> "BarostatParameters":
         """Deserialize from dictionary."""
         values = d.get("__values__", d)
         return cls(
@@ -199,7 +199,7 @@ class ThermoParameters:
     """
 
     thermostat_params: ThermostatParameters = field(default_factory=ThermostatParameters)
-    barostat_params: Optional[BarostatParameters] = None
+    barostat_params: BarostatParameters | None = None
 
     @property
     def ensemble(self) -> str:
@@ -208,7 +208,7 @@ class ThermoParameters:
             return "NPT"
         return "NVT"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         result = {
             "__class__": "ThermoParameters",
@@ -219,7 +219,7 @@ class ThermoParameters:
         return result
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "ThermoParameters":
+    def from_dict(cls, d: dict[str, Any]) -> "ThermoParameters":
         """Deserialize from dictionary."""
         values = d.get("__values__", d)
         barostat = None
@@ -255,7 +255,7 @@ class IntegratorParameters:
         """Calculate steps between trajectory frames."""
         return max(1, self.total_steps // self.num_samples)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         return {
             "__class__": "IntegratorParameters",
@@ -267,7 +267,7 @@ class IntegratorParameters:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "IntegratorParameters":
+    def from_dict(cls, d: dict[str, Any]) -> "IntegratorParameters":
         """Deserialize from dictionary."""
         values = d.get("__values__", d)
         return cls(
@@ -308,13 +308,13 @@ class ReporterParameters:
     """
 
     traj_ext: str = "dcd"
-    state_data: Dict[str, bool] = field(default_factory=lambda: DEFAULT_STATE_DATA_PROPS.copy())
+    state_data: dict[str, bool] = field(default_factory=lambda: DEFAULT_STATE_DATA_PROPS.copy())
     report_checkpoint: bool = True
     report_state: bool = True
     report_trajectory: bool = True
     report_state_data: bool = True
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         return {
             "__class__": "ReporterParameters",
@@ -329,7 +329,7 @@ class ReporterParameters:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "ReporterParameters":
+    def from_dict(cls, d: dict[str, Any]) -> "ReporterParameters":
         """Deserialize from dictionary."""
         values = d.get("__values__", d)
         return cls(
@@ -356,7 +356,7 @@ class SimulationParameters:
     integ_params: IntegratorParameters = field(default_factory=IntegratorParameters)
     reporter_params: ReporterParameters = field(default_factory=ReporterParameters)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         return {
             "__class__": "SimulationParameters",
@@ -368,7 +368,7 @@ class SimulationParameters:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "SimulationParameters":
+    def from_dict(cls, d: dict[str, Any]) -> "SimulationParameters":
         """Deserialize from dictionary."""
         values = d.get("__values__", d)
         return cls(
@@ -377,13 +377,13 @@ class SimulationParameters:
             reporter_params=ReporterParameters.from_dict(values["reporter_params"]),
         )
 
-    def to_json(self, path: Union[str, Path]) -> None:
+    def to_json(self, path: str | Path) -> None:
         """Save parameters to JSON file."""
         with open(path, "w") as f:
             json.dump(self.to_dict(), f, indent=2)
 
     @classmethod
-    def from_json(cls, path: Union[str, Path]) -> "SimulationParameters":
+    def from_json(cls, path: str | Path) -> "SimulationParameters":
         """Load parameters from JSON file."""
         with open(path, "r") as f:
             data = json.load(f)
@@ -402,12 +402,12 @@ class SimulationPhase:
     name: str
     parameters: SimulationParameters
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         return {"name": self.name, "parameters": self.parameters.to_dict()}
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "SimulationPhase":
+    def from_dict(cls, d: dict[str, Any]) -> "SimulationPhase":
         """Deserialize from dictionary."""
         return cls(name=d["name"], parameters=SimulationParameters.from_dict(d["parameters"]))
 
