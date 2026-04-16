@@ -75,7 +75,7 @@ pixi run -e build make -C docs clean html 2>&1 | grep -E "(WARNING|ERROR|build s
 - [x] Pass 7 — workflow (7 commits `ba14e0d`, `f867e77`, `a1966ae`, `04ee128`, `5fb64ac`, `e4ff706`; M2/M3 already resolved upstream; m2 DaisyChain rename declined — 87 files, premise debatable)
 - [x] Pass 8 — analyses foundations (8 commits `b8bfbce`, `8be79e1`, `21aabb9`, `b7aeda7`, `27a7f86`, `b9a3fb1`, `4fc827d`; m2 `PlotContext.__post_init__` declined — reviewer premise factually wrong)
 - [x] Pass 9 — analyses simpler (4 commits `6a3cecd`, `e2bdfdd`, `1eecd8b`, `be70d46`; M2 rg.compare refactor deferred to Pass 10 — depends on `default_multi_run_comparison` extraction; m1 dead-lazy-imports declined — premise false after audit)
-- [ ] Pass 10 — analyses complex
+- [x] Pass 10 — analyses complex (4 commits `961ca31`, `9013aea`, `d1e03e4`, `35f1dbf`; M1/M2/M3 declined with rationale — locality-over-DRY philosophy now documented in base ABC module docstring and instructions; m3/m4 deferred as low priority)
 - [ ] Pass 11 — exporters + utils
 - [ ] Pass 12 — documentation
 - [ ] Pass 13 — cross-cutting
