@@ -28,12 +28,12 @@ from polyzymd.cli.colors import colored_echo, echo_logo, setup_colored_logging
 from polyzymd.config.schema import GromacsEngineConfig
 from polyzymd.core.branding import prepend_file_header
 
-# Bootstrap a minimal root handler so suppress_openff_logs() works at import
-# time.  setup_colored_logging() replaces this handler when the CLI runs.
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+# NOTE: Global logging configuration (``logging.basicConfig``) and OpenFF
+# log suppression are intentionally *not* applied at module import.  Performing
+# those side effects at import time pollutes every importer (tests, Sphinx,
+# notebooks) with a reconfigured root logger.  Both are now applied in the
+# ``cli()`` Click callback below, which is the idiomatic place for global CLI
+# setup.
 LOGGER = logging.getLogger("polyzymd")
 
 
@@ -96,8 +96,8 @@ def enable_openff_logs() -> None:
             root_logger.removeFilter(f)
 
 
-# Suppress OpenFF logs by default
-suppress_openff_logs()
+# Note: ``suppress_openff_logs()`` is invoked from the ``cli()`` callback
+# below, not at module import time.
 
 
 def _resolve_replicates_option(
@@ -233,12 +233,18 @@ def cli(verbose: bool, openff_logs: bool, no_color: bool) -> None:
     A toolkit for building, running, and analyzing molecular dynamics
     simulations of enzymes with co-polymers.
     """
-    # Replace the bootstrap handler with the colored formatter
+    # Configure colored logging for the CLI run.  This installs the root
+    # handler — no ``logging.basicConfig`` runs at module import time, so
+    # importers (tests, Sphinx, notebooks) get a pristine logging state.
     setup_colored_logging(verbose=verbose, no_color=no_color)
 
+    # By default, suppress verbose OpenFF Interchange/Toolkit logs.  Users
+    # can re-enable with ``--openff-logs`` when debugging force-field issues.
     if openff_logs:
         enable_openff_logs()
         LOGGER.info("OpenFF verbose logging enabled")
+    else:
+        suppress_openff_logs()
 
 
 # =============================================================================
