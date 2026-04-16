@@ -21,13 +21,16 @@
     models in `comparison.py` (`ConditionConfig`, `PlotTheme`,
     `ComparisonConfig`). `PluginSettingsContainer` and `PlotSettings`
     deliberately keep `extra="allow"` (plugin-key passthrough).
-    Blanket application to `schema.py`'s 22 remaining `BaseModel` classes
-    is **deferred** — turning on `extra="forbid"` there would reject every
-    user `config.yaml` in the wild that contains commented-out legacy
-    fields or forward-compatible keys, without a deprecation window.
-  - `frozen=True` deferred indefinitely: `cli/main.py` mutates
-    `slurm_config.*` in ~20 places and `comparison.py:706` mutates
-    `ComparisonConfig.source_path`; freezing would break these.
+  - **Status (commit `a9701d9`):** `extra="forbid"` applied to all 22
+    remaining `BaseModel` classes in `schema.py`. User approved the
+    breaking change (small user base). `SimulationPhasesConfig` keeps
+    `extra="ignore"` for forward-compat with engine-phase keys.
+  - **Status (commit `1c45cf6`):** `frozen=True` applied to all 26 config
+    models (23 in `schema.py` + 3 in `comparison.py`). 11 runtime mutation
+    sites refactored to `model_copy(update=...)` / `dataclasses.replace(...)`
+    across `cli/main.py`, `cli/compare.py`, `workflow/daisy_chain.py`, and
+    `config/comparison.py`. Three validator-time mutations in `schema.py`
+    switched to `object.__setattr__`.
 - Modernize typing.
   - **Status (commit 7):** `loader.py` migrated to PEP 604 syntax.
     `schema.py` and `comparison.py` were already clean.
@@ -38,23 +41,15 @@
 2. `refactor(config): convert PluginSettingsContainer to field-level validators`
 3. `refactor(config): convert PlotSettings to field-level validators`
 4. `refactor(config): extract SimulationLayout from SimulationConfig`
-5. ~~`feat(config): discriminated union for engine configuration`~~ **DEFERRED**
+5. `feat(config): discriminated union for engine configuration` **(commit `7738644`)**
 
-   Finding m2 proposed a discriminated union keyed on
-   ``engine: Literal["openmm", "gromacs"]`` to replace the current flat
-   ``engine: str`` selector + always-present ``openmm:`` / ``gromacs:`` blocks.
-   Audit showed 164 Python call sites reference ``.engine``, ``config.openmm.*``,
-   or ``config.gromacs.*``, and every existing user ``config.yaml`` in the wild
-   uses the flat schema.  A true discriminated union would turn
-   ``engine: openmm`` + ``openmm: {platform: CUDA}`` into
-   ``engine: {type: openmm, platform: CUDA}`` — a breaking YAML schema change
-   for a MINOR typing improvement.  The current structure already provides
-   separate Pydantic models per engine (OpenMMEngineConfig,
-   GromacsEngineConfig); the only missing benefit is Pydantic v2 tagged-union
-   narrowing, which is worth less than the migration cost.  Revisit if/when a
-   v2.0 is planned.
-6. `refactor(templates): extract YAML template to Jinja2 with per-plugin example_yaml`
-7. `chore(config): modernize type annotations`
+   Landed after user approved the breaking YAML schema change. Flat
+   ``engine: openmm`` + ``openmm: {...}`` + ``gromacs: {...}`` replaced with
+   nested ``engine: {type: openmm, ...}`` using Pydantic
+   ``Annotated[OpenMMEngineConfig | GromacsEngineConfig, Field(discriminator="type")]``.
+   15 files changed across schema, CLI, engines, tests, and docs.
+6. `refactor(templates): extract YAML template to Jinja2 with per-plugin example_yaml` **(commit `9a420d0`)**
+7. `chore(config): modernize type annotations` **(commit 7, pre-session)**
 
 ## Verification
 
