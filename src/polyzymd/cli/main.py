@@ -394,156 +394,12 @@ def build(
             sim_config = sim_config.model_copy(update={"output": updated_output})
 
         if dry_run:
-            colored_echo("=" * 60, phase="build")
-            colored_echo("DRY RUN — Validation Report", phase="build")
-            colored_echo("=" * 60, phase="build")
-            colored_echo(phase="build")
-
-            colored_echo("Configuration Summary:", phase="build")
-            colored_echo(f"  Name: {sim_config.name}", phase="build")
-            if sim_config.description:
-                colored_echo(f"  Description: {sim_config.description}", phase="build")
-            colored_echo(f"  Config file: {config}", phase="build")
-            colored_echo(phase="build")
-
-            colored_echo("Replicates:", phase="build")
-            colored_echo(f"  Count: {len(replicate_list)}", phase="build")
-            colored_echo(f"  IDs: {replicate_list}", phase="build")
-            colored_echo(f"  Polymer seeds: {replicate_list} (one per replicate)", phase="build")
-            colored_echo(phase="build")
-
-            colored_echo("System Components:", phase="build")
-            colored_echo(f"  Chain A (Protein): {sim_config.enzyme.name}", phase="build")
-            colored_echo(f"    PDB: {sim_config.enzyme.pdb_path}", phase="build")
-            if sim_config.substrate:
-                colored_echo(f"  Chain B (Substrate): {sim_config.substrate.name}", phase="build")
-                colored_echo(f"    SDF: {sim_config.substrate.sdf_path}", phase="build")
-            else:
-                colored_echo("  Chain B (Substrate): none (apo system)", phase="build")
-            if sim_config.polymers and sim_config.polymers.enabled:
-                colored_echo(
-                    f"  Chain C (Polymer): {sim_config.polymers.type_prefix}", phase="build"
-                )
-                colored_echo(f"    Count: {sim_config.polymers.count}", phase="build")
-                colored_echo(f"    Length: {sim_config.polymers.length} monomers", phase="build")
-                for monomer in sim_config.polymers.monomers:
-                    colored_echo(
-                        f"    Monomer: {monomer.label} ({monomer.probability * 100:.0f}%)",
-                        phase="build",
-                    )
-            else:
-                colored_echo("  Chain C (Polymer): none (no polymer)", phase="build")
-            colored_echo(f"  Chain D+ (Solvent): {sim_config.solvent.primary.model}", phase="build")
-            colored_echo(f"    Box padding: {sim_config.solvent.box.padding} nm", phase="build")
-            colored_echo(
-                f"    NaCl concentration: {sim_config.solvent.ions.nacl_concentration} M",
-                phase="build",
+            _print_build_dry_run_report(
+                sim_config=sim_config,
+                config_path=config,
+                replicate_list=replicate_list,
+                export_format=export_format,
             )
-            colored_echo(phase="build")
-
-            colored_echo("Parameterization Plan:", phase="build")
-            colored_echo(f"  Protein FF: {sim_config.force_field.protein}", phase="build")
-            colored_echo(
-                f"  Small molecule FF: {sim_config.force_field.small_molecule}", phase="build"
-            )
-            colored_echo(f"  Water model: {sim_config.solvent.primary.model}", phase="build")
-            colored_echo(phase="build")
-
-            colored_echo("Thermodynamics:", phase="build")
-            colored_echo(f"  Temperature: {sim_config.thermodynamics.temperature} K", phase="build")
-            pressure = sim_config.thermodynamics.pressure
-            if pressure is not None:
-                colored_echo(f"  Pressure: {pressure} atm", phase="build")
-            colored_echo(phase="build")
-
-            colored_echo("Simulation Phases:", phase="build")
-            eq_stages = sim_config.simulation_phases.equilibration_stages
-            if eq_stages:
-                colored_echo(f"  Equilibration: {len(eq_stages)} stage(s)", phase="build")
-                for i, stage in enumerate(eq_stages, 1):
-                    colored_echo(
-                        f"    Stage {i}: {stage.duration} ns, {stage.ensemble}",
-                        phase="build",
-                    )
-            colored_echo(
-                f"  Production: {sim_config.simulation_phases.production.duration} ns",
-                phase="build",
-            )
-            colored_echo(
-                f"  Samples: {sim_config.simulation_phases.production.samples}",
-                phase="build",
-            )
-            colored_echo(phase="build")
-
-            colored_echo("Directories:", phase="build")
-            colored_echo(f"  Projects: {sim_config.output.projects_directory}", phase="build")
-            colored_echo(
-                f"  Scratch: {sim_config.output.effective_scratch_directory}", phase="build"
-            )
-            colored_echo(phase="build")
-
-            colored_echo("Per-Replicate Output:", phase="build")
-            for rep in replicate_list:
-                working_dir = sim_config.get_working_directory(rep)
-                colored_echo(f"  Replicate {rep}:", phase="build")
-                colored_echo(f"    Working dir: {working_dir}", phase="build")
-                if export_format:
-                    export_dir = sim_config.get_working_directory(rep) / export_format
-                    colored_echo(f"    Export dir:  {export_dir}", phase="build")
-            colored_echo(phase="build")
-
-            if export_format:
-                colored_echo(f"Files to Generate ({export_format.upper()}):", phase="build")
-                colored_echo("  Per replicate:", phase="build")
-                if export_format == "gromacs":
-                    colored_echo("    - *.gro (coordinates)", phase="build")
-                    colored_echo("    - *.top (topology)", phase="build")
-                    colored_echo("    - *.itp (molecule parameters)", phase="build")
-                    colored_echo("    - em.mdp (energy minimization)", phase="build")
-                    if eq_stages:
-                        for i, stage in enumerate(eq_stages, 1):
-                            colored_echo(
-                                f"    - eq_{i:02d}_{stage.name}.mdp (equilibration)",
-                                phase="build",
-                            )
-                    colored_echo("    - prod.mdp (production)", phase="build")
-                    colored_echo(
-                        "    - Position restraints appended to molecule *.itp files",
-                        phase="build",
-                    )
-                    colored_echo("    - run_*_gromacs.sh (run script)", phase="build")
-                elif export_format in ("lammps", "amber"):
-                    colored_echo(
-                        f"    ({export_format.upper()} export is not yet supported)",
-                        phase="build",
-                    )
-            else:
-                colored_echo("Files to Generate (OpenMM):", phase="build")
-                colored_echo("  Per replicate:", phase="build")
-                colored_echo("    - solvated_system.pdb (topology + positions)", phase="build")
-                colored_echo("    - system.xml (OpenMM system with restraints)", phase="build")
-            colored_echo(phase="build")
-
-            if sim_config.restraints:
-                colored_echo("Restraints:", phase="build")
-                for r in sim_config.restraints:
-                    status = "ENABLED" if r.enabled else "DISABLED"
-                    colored_echo(
-                        f"  - {r.name}: {r.type.value}, d={r.distance} Å, "
-                        f"k={r.force_constant} kJ/mol/nm², {status}",
-                        phase="build",
-                    )
-                colored_echo(phase="build")
-
-            colored_echo("=" * 60, phase="build")
-            if export_format in ("lammps", "amber"):
-                colored_echo(
-                    f"Validation passed. {export_format.upper()} export is not yet implemented.",
-                    phase="build",
-                )
-            else:
-                colored_echo("Validation passed. Ready to build.", phase="build")
-            colored_echo("=" * 60, phase="build")
             return
 
         for rep in replicate_list:
@@ -692,6 +548,172 @@ def build(
 # =============================================================================
 # Run Command
 # =============================================================================
+
+
+def _print_build_dry_run_report(
+    sim_config: "SimulationConfig",
+    config_path: str,
+    replicate_list: list[int],
+    export_format: str | None,
+) -> None:
+    """Print a preview report for ``build --dry-run``.
+
+    Parameters
+    ----------
+    sim_config : SimulationConfig
+        Validated simulation configuration.
+    config_path : str
+        Path to the YAML configuration file.
+    replicate_list : list[int]
+        Replicates that would be built.
+    export_format : str or None
+        Optional export format (``"gromacs"``, ``"lammps"``, ``"amber"``).
+    """
+    phase = "build"
+    colored_echo("=" * 60, phase=phase)
+    colored_echo("DRY RUN — Validation Report", phase=phase)
+    colored_echo("=" * 60, phase=phase)
+    colored_echo(phase=phase)
+
+    colored_echo("Configuration Summary:", phase=phase)
+    colored_echo(f"  Name: {sim_config.name}", phase=phase)
+    if sim_config.description:
+        colored_echo(f"  Description: {sim_config.description}", phase=phase)
+    colored_echo(f"  Config file: {config_path}", phase=phase)
+    colored_echo(phase=phase)
+
+    colored_echo("Replicates:", phase=phase)
+    colored_echo(f"  Count: {len(replicate_list)}", phase=phase)
+    colored_echo(f"  IDs: {replicate_list}", phase=phase)
+    colored_echo(f"  Polymer seeds: {replicate_list} (one per replicate)", phase=phase)
+    colored_echo(phase=phase)
+
+    colored_echo("System Components:", phase=phase)
+    colored_echo(f"  Chain A (Protein): {sim_config.enzyme.name}", phase=phase)
+    colored_echo(f"    PDB: {sim_config.enzyme.pdb_path}", phase=phase)
+    if sim_config.substrate:
+        colored_echo(f"  Chain B (Substrate): {sim_config.substrate.name}", phase=phase)
+        colored_echo(f"    SDF: {sim_config.substrate.sdf_path}", phase=phase)
+    else:
+        colored_echo("  Chain B (Substrate): none (apo system)", phase=phase)
+    if sim_config.polymers and sim_config.polymers.enabled:
+        colored_echo(f"  Chain C (Polymer): {sim_config.polymers.type_prefix}", phase=phase)
+        colored_echo(f"    Count: {sim_config.polymers.count}", phase=phase)
+        colored_echo(f"    Length: {sim_config.polymers.length} monomers", phase=phase)
+        for monomer in sim_config.polymers.monomers:
+            colored_echo(
+                f"    Monomer: {monomer.label} ({monomer.probability * 100:.0f}%)",
+                phase=phase,
+            )
+    else:
+        colored_echo("  Chain C (Polymer): none (no polymer)", phase=phase)
+    colored_echo(f"  Chain D+ (Solvent): {sim_config.solvent.primary.model}", phase=phase)
+    colored_echo(f"    Box padding: {sim_config.solvent.box.padding} nm", phase=phase)
+    colored_echo(
+        f"    NaCl concentration: {sim_config.solvent.ions.nacl_concentration} M",
+        phase=phase,
+    )
+    colored_echo(phase=phase)
+
+    colored_echo("Parameterization Plan:", phase=phase)
+    colored_echo(f"  Protein FF: {sim_config.force_field.protein}", phase=phase)
+    colored_echo(f"  Small molecule FF: {sim_config.force_field.small_molecule}", phase=phase)
+    colored_echo(f"  Water model: {sim_config.solvent.primary.model}", phase=phase)
+    colored_echo(phase=phase)
+
+    colored_echo("Thermodynamics:", phase=phase)
+    colored_echo(f"  Temperature: {sim_config.thermodynamics.temperature} K", phase=phase)
+    pressure = sim_config.thermodynamics.pressure
+    if pressure is not None:
+        colored_echo(f"  Pressure: {pressure} atm", phase=phase)
+    colored_echo(phase=phase)
+
+    colored_echo("Simulation Phases:", phase=phase)
+    eq_stages = sim_config.simulation_phases.equilibration_stages
+    if eq_stages:
+        colored_echo(f"  Equilibration: {len(eq_stages)} stage(s)", phase=phase)
+        for i, stage in enumerate(eq_stages, 1):
+            colored_echo(
+                f"    Stage {i}: {stage.duration} ns, {stage.ensemble}",
+                phase=phase,
+            )
+    colored_echo(
+        f"  Production: {sim_config.simulation_phases.production.duration} ns",
+        phase=phase,
+    )
+    colored_echo(
+        f"  Samples: {sim_config.simulation_phases.production.samples}",
+        phase=phase,
+    )
+    colored_echo(phase=phase)
+
+    colored_echo("Directories:", phase=phase)
+    colored_echo(f"  Projects: {sim_config.output.projects_directory}", phase=phase)
+    colored_echo(f"  Scratch: {sim_config.output.effective_scratch_directory}", phase=phase)
+    colored_echo(phase=phase)
+
+    colored_echo("Per-Replicate Output:", phase=phase)
+    for rep in replicate_list:
+        working_dir = sim_config.get_working_directory(rep)
+        colored_echo(f"  Replicate {rep}:", phase=phase)
+        colored_echo(f"    Working dir: {working_dir}", phase=phase)
+        if export_format:
+            export_dir = sim_config.get_working_directory(rep) / export_format
+            colored_echo(f"    Export dir:  {export_dir}", phase=phase)
+    colored_echo(phase=phase)
+
+    if export_format:
+        colored_echo(f"Files to Generate ({export_format.upper()}):", phase=phase)
+        colored_echo("  Per replicate:", phase=phase)
+        if export_format == "gromacs":
+            colored_echo("    - *.gro (coordinates)", phase=phase)
+            colored_echo("    - *.top (topology)", phase=phase)
+            colored_echo("    - *.itp (molecule parameters)", phase=phase)
+            colored_echo("    - em.mdp (energy minimization)", phase=phase)
+            if eq_stages:
+                for i, stage in enumerate(eq_stages, 1):
+                    colored_echo(
+                        f"    - eq_{i:02d}_{stage.name}.mdp (equilibration)",
+                        phase=phase,
+                    )
+            colored_echo("    - prod.mdp (production)", phase=phase)
+            colored_echo(
+                "    - Position restraints appended to molecule *.itp files",
+                phase=phase,
+            )
+            colored_echo("    - run_*_gromacs.sh (run script)", phase=phase)
+        elif export_format in ("lammps", "amber"):
+            colored_echo(
+                f"    ({export_format.upper()} export is not yet supported)",
+                phase=phase,
+            )
+    else:
+        colored_echo("Files to Generate (OpenMM):", phase=phase)
+        colored_echo("  Per replicate:", phase=phase)
+        colored_echo("    - solvated_system.pdb (topology + positions)", phase=phase)
+        colored_echo("    - system.xml (OpenMM system with restraints)", phase=phase)
+    colored_echo(phase=phase)
+
+    if sim_config.restraints:
+        colored_echo("Restraints:", phase=phase)
+        for r in sim_config.restraints:
+            status = "ENABLED" if r.enabled else "DISABLED"
+            colored_echo(
+                f"  - {r.name}: {r.type.value}, d={r.distance} Å, "
+                f"k={r.force_constant} kJ/mol/nm², {status}",
+                phase=phase,
+            )
+        colored_echo(phase=phase)
+
+    colored_echo("=" * 60, phase=phase)
+    if export_format in ("lammps", "amber"):
+        colored_echo(
+            f"Validation passed. {export_format.upper()} export is not yet implemented.",
+            phase=phase,
+        )
+    else:
+        colored_echo("Validation passed. Ready to build.", phase=phase)
+    colored_echo("=" * 60, phase=phase)
 
 
 def _print_run_dry_run_report(
