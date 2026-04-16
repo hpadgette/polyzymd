@@ -360,19 +360,16 @@ def build(
     from pydantic import ValidationError as PydanticValidationError
 
     from polyzymd.builders.system_builder import SystemBuilder
+    from polyzymd.cli._services import apply_output_overrides, resolve_export_format
     from polyzymd.config.schema import SimulationConfig
 
     # Resolve export format: --format takes priority, --gromacs is deprecated alias
-    if gromacs and export_format is not None:
-        raise click.UsageError(
-            "Cannot use both --gromacs and --format. Use --format gromacs instead."
-        )
-    if gromacs:
-        click.echo(
-            "Warning: --gromacs is deprecated, use --format gromacs instead.",
-            err=True,
-        )
-        export_format = "gromacs"
+    try:
+        export_format, deprecation_msg = resolve_export_format(export_format, gromacs)
+    except ValueError as e:
+        raise click.UsageError(str(e)) from e
+    if deprecation_msg:
+        click.echo(deprecation_msg, err=True)
 
     replicate_list = _resolve_replicates_option(replicates, replicate, "build")
 
@@ -382,16 +379,9 @@ def build(
         sim_config = SimulationConfig.from_yaml(config)
         colored_echo(f"Configuration validated: {sim_config.name}", phase="build")
 
-        # Override directories if provided via CLI
+        # Apply CLI directory overrides (--scratch-dir/--output-dir/--projects-dir)
         effective_scratch = scratch_dir or output_dir  # output_dir is alias for scratch_dir
-        output_overrides: dict[str, Any] = {}
-        if effective_scratch:
-            output_overrides["scratch_directory"] = Path(effective_scratch)
-        if projects_dir:
-            output_overrides["projects_directory"] = Path(projects_dir)
-        if output_overrides:
-            updated_output = sim_config.output.model_copy(update=output_overrides)
-            sim_config = sim_config.model_copy(update={"output": updated_output})
+        sim_config = apply_output_overrides(sim_config, effective_scratch, projects_dir)
 
         if dry_run:
             _print_build_dry_run_report(
@@ -863,6 +853,7 @@ def run(
     """
     from pydantic import ValidationError as PydanticValidationError
 
+    from polyzymd.cli._services import apply_output_overrides
     from polyzymd.config.schema import SimulationConfig
 
     engine = engine.lower()
@@ -878,15 +869,8 @@ def run(
         colored_echo(f"Running local simulation: {sim_config.name}", phase="simulation")
         colored_echo(f"Engine: {engine}", phase="simulation")
 
-        # Override directories if provided via CLI
-        output_overrides: dict[str, Any] = {}
-        if scratch_dir:
-            output_overrides["scratch_directory"] = Path(scratch_dir)
-        if projects_dir:
-            output_overrides["projects_directory"] = Path(projects_dir)
-        if output_overrides:
-            updated_output = sim_config.output.model_copy(update=output_overrides)
-            sim_config = sim_config.model_copy(update={"output": updated_output})
+        # Apply CLI directory overrides (--scratch-dir/--projects-dir)
+        sim_config = apply_output_overrides(sim_config, scratch_dir, projects_dir)
 
         if dry_run:
             _print_run_dry_run_report(
@@ -1394,19 +1378,13 @@ def submit(
         colored_echo("Skip-build mode: using pre-built systems", phase="workflow")
 
     if dry_run:
+        from polyzymd.cli._services import apply_output_overrides
         from polyzymd.config.schema import SimulationConfig
 
         replicate_list = _resolve_replicates_option(replicates, None, "submit")
         sim_config = SimulationConfig.from_yaml(config)
         engine_name = _resolve_engine_name(sim_config, override=engine)
-        output_overrides: dict[str, Any] = {}
-        if scratch_dir:
-            output_overrides["scratch_directory"] = Path(scratch_dir)
-        if projects_dir:
-            output_overrides["projects_directory"] = Path(projects_dir)
-        if output_overrides:
-            updated_output = sim_config.output.model_copy(update=output_overrides)
-            sim_config = sim_config.model_copy(update={"output": updated_output})
+        sim_config = apply_output_overrides(sim_config, scratch_dir, projects_dir)
 
         if engine_name == "gromacs" and submit_openff_logs:
             colored_echo(
@@ -1452,19 +1430,13 @@ def submit(
         colored_echo("=" * 60, phase="workflow")
         return
 
+    from polyzymd.cli._services import apply_output_overrides
     from polyzymd.config.schema import SimulationConfig
 
     sim_config = SimulationConfig.from_yaml(config)
     engine_name = _resolve_engine_name(sim_config, override=engine)
 
-    output_overrides: dict[str, Any] = {}
-    if scratch_dir:
-        output_overrides["scratch_directory"] = Path(scratch_dir)
-    if projects_dir:
-        output_overrides["projects_directory"] = Path(projects_dir)
-    if output_overrides:
-        updated_output = sim_config.output.model_copy(update=output_overrides)
-        sim_config = sim_config.model_copy(update={"output": updated_output})
+    sim_config = apply_output_overrides(sim_config, scratch_dir, projects_dir)
 
     if engine_name == "gromacs":
         from polyzymd.engines import create_engine
