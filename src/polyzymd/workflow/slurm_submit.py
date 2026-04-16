@@ -46,6 +46,7 @@ def run_sbatch(
             capture_output=True,
             text=True,
             check=False,
+            timeout=30,
         )
 
-    return subprocess.run(sbatch_parts, capture_output=True, text=True, check=False)
+    return subprocess.run(sbatch_parts, capture_output=True, text=True, check=False, timeout=30)

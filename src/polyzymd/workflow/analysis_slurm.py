@@ -837,12 +837,17 @@ def _submit_sbatch(script_path: Path, dependency: str | None = None) -> str:
         cmd.extend(["--dependency", dependency])
     cmd.append(str(script_path))
     try:
-        completed = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        completed = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=30)
     except FileNotFoundError as exc:
         raise RuntimeError(
             "SLURM is not available: 'sbatch' not found on PATH. The HPC submission "
             "commands require a SLURM cluster. Run analysis locally with "
             "'polyzymd compare run' instead."
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"SLURM submission timed out after 30s for {script_path}: "
+            f"sbatch did not respond. The scheduler may be unreachable."
         ) from exc
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").strip()
@@ -898,7 +903,13 @@ def _cancel_jobs(job_ids: list[str]) -> dict[str, dict[str, Any]]:
             attempts = attempt
             LOGGER.info("Cancelling SLURM job %s (attempt %d/2)", job_id, attempt)
             try:
-                subprocess.run(["scancel", job_id], capture_output=True, text=True, check=True)
+                subprocess.run(
+                    ["scancel", job_id],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=30,
+                )
             except FileNotFoundError as exc:
                 error = f"scancel_not_found: {exc}"
                 LOGGER.warning("Could not cancel submitted jobs: 'scancel' not found (%s)", exc)
@@ -911,6 +922,14 @@ def _cancel_jobs(job_ids: list[str]) -> dict[str, dict[str, Any]]:
                     job_id,
                     attempt,
                     error,
+                )
+                if attempt == 1:
+                    time.sleep(2)
+                    continue
+            except subprocess.TimeoutExpired as exc:
+                error = f"scancel_timeout: {exc}"
+                LOGGER.warning(
+                    "scancel timed out after 30s for job %s on attempt %d/2", job_id, attempt
                 )
                 if attempt == 1:
                     time.sleep(2)
@@ -972,9 +991,13 @@ def _query_sacct(job_ids: list[str]) -> dict[str, str]:
             capture_output=True,
             text=True,
             check=True,
+            timeout=30,
         )
     except FileNotFoundError as exc:
         LOGGER.warning("Could not reconcile status with sacct: command not found (%s)", exc)
+        return {}
+    except subprocess.TimeoutExpired:
+        LOGGER.warning("Could not reconcile status with sacct: timed out after 30s")
         return {}
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").strip()

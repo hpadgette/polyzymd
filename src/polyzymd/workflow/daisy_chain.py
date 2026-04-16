@@ -460,7 +460,7 @@ class DaisyChainSubmitter:
         cmd.append(str(script_path))
 
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+            result = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=30)
             match = re.search(r"\b(\d+)\b", result.stdout)
             if not match:
                 raise RuntimeError(f"Could not parse job ID from sbatch output: {result.stdout!r}")
@@ -481,6 +481,11 @@ class DaisyChainSubmitter:
             LOGGER.error(f"STDOUT: {e.stdout}")
             LOGGER.error(f"STDERR: {e.stderr}")
             raise RuntimeError(f"Failed to submit job: {e.stderr}") from e
+        except subprocess.TimeoutExpired as e:
+            LOGGER.error(f"sbatch timed out after {e.timeout}s submitting replicate {replicate}")
+            raise RuntimeError(
+                f"sbatch timed out after {e.timeout}s; SLURM controller may be unreachable"
+            ) from e
 
     def submit_replicate(self, replicate: int) -> SubmissionResult:
         """Generate and submit the job for a single replicate.

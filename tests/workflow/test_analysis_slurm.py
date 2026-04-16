@@ -660,12 +660,14 @@ def test_cancel_jobs_success(monkeypatch: pytest.MonkeyPatch) -> None:
         capture_output=True,
         text=True,
         check=True,
+        timeout=30,
     )
     run_mock.assert_any_call(
         ["scancel", "1002"],
         capture_output=True,
         text=True,
         check=True,
+        timeout=30,
     )
 
 
