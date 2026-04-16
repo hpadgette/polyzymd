@@ -15,7 +15,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from polyzymd.cli.main import _find_topology_pdb, cli
+from polyzymd.cli.main import cli
+from polyzymd.cli.simulate_worker import _find_topology_pdb
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -846,9 +847,9 @@ class TestBuildDryRunGromacs:
             cli, ["build", "-c", str(config_file), "--dry-run", "--gromacs", "-r", "1"]
         )
         assert result.exit_code == 0, result.output
-        assert (
-            "{projects_dir}" not in result.output
-        ), "Output path must be interpolated, not literal {projects_dir}"
+        assert "{projects_dir}" not in result.output, (
+            "Output path must be interpolated, not literal {projects_dir}"
+        )
         assert str(tmp_path / "projects") in result.output
 
 
