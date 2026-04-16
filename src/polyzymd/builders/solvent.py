@@ -246,6 +246,20 @@ class SolventBuilder:
         if composition is None:
             composition = SolventComposition()
 
+        # KCl and MgCl2 are declared on SolventComposition but not yet wired
+        # through PACKMOL. Fail loudly rather than silently dropping requested
+        # salts (Pass 5 M4, review/opus-4.7/todos/05-builders.md).
+        if composition.kcl_concentration != 0.0:
+            raise NotImplementedError(
+                f"KCl solvation (kcl_concentration={composition.kcl_concentration}) "
+                "is not implemented; only NaCl is currently supported."
+            )
+        if composition.mgcl2_concentration != 0.0:
+            raise NotImplementedError(
+                f"MgCl2 solvation (mgcl2_concentration={composition.mgcl2_concentration}) "
+                "is not implemented; only NaCl is currently supported."
+            )
+
         self._composition = composition
 
         LOGGER.info(
