@@ -81,7 +81,8 @@ def _mock_sim_config(working_dir: Path):
 def _mock_sim_config_gromacs(working_dir: Path):
     """Create a mock GROMACS SimulationConfig for recover tests."""
     mock = MagicMock()
-    mock.engine = "gromacs"
+    mock.engine = MagicMock()
+    mock.engine.type = "gromacs"
     mock.get_working_directory.return_value = working_dir
     mock.simulation_phases.production.time_step = 2.0
     mock.simulation_phases.production.duration = 20.0
@@ -90,9 +91,10 @@ def _mock_sim_config_gromacs(working_dir: Path):
     mock.enzyme.name = "CALB"
     mock.thermodynamics.temperature = 310
     mock.polymers = None
-    mock.gromacs.grompp_flags = ""
-    mock.gromacs.mdrun_flags = ""
-    mock.gromacs.module_load = None
+    mock.engine.grompp_flags = ""
+    mock.engine.mdrun_flags = ""
+    mock.engine.module_load = None
+    mock.gromacs = mock.engine
     return mock
 
 
@@ -669,12 +671,12 @@ class TestRunInitialSegmentEquilibrationSkip:
     @patch("polyzymd.simulation.runner.SimulationRunner")
     def test_runs_equilibration_when_eq_not_complete(self, MockRunner, tmp_path):
         """With skip_build=True but no eq stages recorded, run full pipeline."""
-        from polyzymd.simulation.runner import run_initial_segment
         from polyzymd.simulation.progress import (
             SimulationProgress,
             SimulationStatus,
             save_progress,
         )
+        from polyzymd.simulation.runner import run_initial_segment
 
         # Progress with NO equilibration stages — eq_complete is False
         progress = SimulationProgress(

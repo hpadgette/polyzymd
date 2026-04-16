@@ -27,16 +27,17 @@ def _make_config(
 ) -> MagicMock:
     """Build a minimal mock SimulationConfig with GROMACS settings."""
     config = MagicMock()
-    config.gromacs.ntmpi = ntmpi
-    config.gromacs.ntomp = ntomp
-    config.gromacs.gpu = gpu
-    config.gromacs.gpus = gpus
-    config.gromacs.memory = memory
-    config.gromacs.mdrun_flags = mdrun_flags
-    config.gromacs.grompp_flags = grompp_flags
-    config.gromacs.gmx_binary = gmx_binary
-    config.gromacs.slurm_ntasks = slurm_ntasks
-    config.gromacs.module_load = module_load
+    config.engine.type = "gromacs"
+    config.engine.ntmpi = ntmpi
+    config.engine.ntomp = ntomp
+    config.engine.gpu = gpu
+    config.engine.gpus = gpus
+    config.engine.memory = memory
+    config.engine.mdrun_flags = mdrun_flags
+    config.engine.grompp_flags = grompp_flags
+    config.engine.gmx_binary = gmx_binary
+    config.engine.slurm_ntasks = slurm_ntasks
+    config.engine.module_load = module_load
     config.enzyme.name = "CALB"
     config.polymers.enabled = True
     config.polymers.type_prefix = "PEG"
@@ -345,7 +346,7 @@ class TestEngineSubmitModuleLoad:
 
         result = engine.submit(request)
 
-        mock_run_sbatch.assert_called_once_with(script_path, module_load=config.gromacs.module_load)
+        mock_run_sbatch.assert_called_once_with(script_path, module_load=config.engine.module_load)
         assert result["submitted"] is True
 
     @patch("polyzymd.workflow.slurm_submit.run_sbatch")
@@ -385,18 +386,18 @@ class TestPrepareSubmissionPassThrough:
     ):
         """prepare_submission should pass env_exports and setup_commands to generator."""
         config = _make_config()
-        config.gromacs.env_exports = {
+        config.engine.env_exports = {
             "GMX_GPU_DD_COMMS": "true",
             "GMX_FORCE_UPDATE_DEFAULT_GPU": "true",
         }
-        config.gromacs.setup_commands = [
+        config.engine.setup_commands = [
             "source /projects/software/gromacs/bin/GMXRC",
             "export PATH=$PATH:/projects/software/plumed/bin",
         ]
-        config.gromacs.mdrun_flags_equilibration = None
-        config.gromacs.mdrun_flags_production = None
-        config.gromacs.command_prefix = None
-        config.gromacs.mpi_launcher_flags = ""
+        config.engine.mdrun_flags_equilibration = None
+        config.engine.mdrun_flags_production = None
+        config.engine.command_prefix = None
+        config.engine.mpi_launcher_flags = ""
 
         engine = GromacsEngine(config=config, gmx_binary="gmx")
 
@@ -425,8 +426,8 @@ class TestPrepareSubmissionPassThrough:
         engine.prepare_submission(request)
 
         kwargs = mock_generator_cls.call_args.kwargs
-        assert kwargs["env_exports"] == config.gromacs.env_exports
-        assert kwargs["setup_commands"] == config.gromacs.setup_commands
+        assert kwargs["env_exports"] == config.engine.env_exports
+        assert kwargs["setup_commands"] == config.engine.setup_commands
 
     @patch("polyzymd.engines.gromacs.engine.GromacsSlurmScriptGenerator")
     def test_prepare_submission_passes_stage_specific_mdrun_flags(
@@ -434,12 +435,12 @@ class TestPrepareSubmissionPassThrough:
     ):
         """prepare_submission should pass resolved stage-specific mdrun flags."""
         config = _make_config(mdrun_flags="-ntomp 8")
-        config.gromacs.mdrun_flags_equilibration = "-ntomp 4"
-        config.gromacs.mdrun_flags_production = "-ntomp 8 -plumed plumed_setup.dat"
-        config.gromacs.command_prefix = None
-        config.gromacs.mpi_launcher_flags = ""
-        config.gromacs.env_exports = {}
-        config.gromacs.setup_commands = []
+        config.engine.mdrun_flags_equilibration = "-ntomp 4"
+        config.engine.mdrun_flags_production = "-ntomp 8 -plumed plumed_setup.dat"
+        config.engine.command_prefix = None
+        config.engine.mpi_launcher_flags = ""
+        config.engine.env_exports = {}
+        config.engine.setup_commands = []
 
         engine = GromacsEngine(config=config, gmx_binary="gmx")
 
@@ -475,14 +476,14 @@ class TestPrepareSubmissionPassThrough:
     def test_prepare_submission_passes_wrapper_and_mpi_launcher(self, mock_generator_cls, tmp_path):
         """prepare_submission should pass command wrapper and MPI launcher flags."""
         config = _make_config()
-        config.gromacs.command_prefix = (
+        config.engine.command_prefix = (
             "singularity exec --rocm --bind /scratch /path/to/gromacs.sif"
         )
-        config.gromacs.mpi_launcher_flags = "-genv I_MPI_FABRICS shm:tcp"
-        config.gromacs.mdrun_flags_equilibration = None
-        config.gromacs.mdrun_flags_production = None
-        config.gromacs.env_exports = {}
-        config.gromacs.setup_commands = []
+        config.engine.mpi_launcher_flags = "-genv I_MPI_FABRICS shm:tcp"
+        config.engine.mdrun_flags_equilibration = None
+        config.engine.mdrun_flags_production = None
+        config.engine.env_exports = {}
+        config.engine.setup_commands = []
 
         engine = GromacsEngine(config=config, gmx_binary="gmx_mpi")
 
@@ -511,8 +512,8 @@ class TestPrepareSubmissionPassThrough:
         engine.prepare_submission(request)
 
         kwargs = mock_generator_cls.call_args.kwargs
-        assert kwargs["command_prefix"] == config.gromacs.command_prefix
-        assert kwargs["mpi_launcher_flags"] == config.gromacs.mpi_launcher_flags
+        assert kwargs["command_prefix"] == config.engine.command_prefix
+        assert kwargs["mpi_launcher_flags"] == config.engine.mpi_launcher_flags
 
 
 class TestStageSpecificMdrunFlagResolution:
@@ -521,8 +522,8 @@ class TestStageSpecificMdrunFlagResolution:
     def test_stage_specific_flags_do_not_mutate_global(self):
         """Stage resolution must not mutate the global mdrun_flags on config."""
         config = _make_config(mdrun_flags="-v -pin on", ntomp=8, ntmpi=1)
-        config.gromacs.mdrun_flags_equilibration = "-ntomp 4"
-        config.gromacs.mdrun_flags_production = "-ntomp 16"
+        config.engine.mdrun_flags_equilibration = "-ntomp 4"
+        config.engine.mdrun_flags_production = "-ntomp 16"
 
         engine = GromacsEngine(config=config, gmx_binary="gmx")
         slurm = SlurmConfig(ntasks=1, cpus_per_task=8)
@@ -530,7 +531,7 @@ class TestStageSpecificMdrunFlagResolution:
 
         eq_flags, prod_flags = engine._resolve_stage_mdrun_flags(effective)
 
-        assert config.gromacs.mdrun_flags == "-v -pin on"
+        assert config.engine.mdrun_flags == "-v -pin on"
         assert eq_flags is not None
         assert "-ntomp 4" in eq_flags
         assert prod_flags is not None

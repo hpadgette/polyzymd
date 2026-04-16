@@ -283,11 +283,12 @@ GPU hardware. This is especially important on clusters with preemptable QoS
 ### Module loading (`gromacs.module_load`)
 
 GROMACS on HPC clusters typically requires loading prerequisite modules
-(compiler, MPI) before the GROMACS module itself. Use the `gromacs.module_load`
+(compiler, MPI) before the GROMACS module itself. Use the `engine.module_load`
 config field — it is inserted verbatim into the generated SLURM script:
 
 ```yaml
-gromacs:
+engine:
+  type: gromacs
   module_load: "module load gcc/11.2.0 openmpi/4.1.1 gromacs/2024.2"
 ```
 

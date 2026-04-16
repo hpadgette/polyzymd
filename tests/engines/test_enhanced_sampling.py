@@ -138,8 +138,9 @@ class TestGromacsEnhancedSamplingHooks:
         from polyzymd.engines.gromacs.engine import GromacsEngine
 
         config = MagicMock()
-        config.gromacs = MagicMock()
-        config.gromacs.gmx_binary = "gmx"
+        config.engine = MagicMock()
+        config.engine.type = "gromacs"
+        config.engine.gmx_binary = "gmx"
         return GromacsEngine(config=config, gmx_binary="gmx")
 
     def test_attach_external_bias_raises(

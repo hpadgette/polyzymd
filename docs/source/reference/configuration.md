@@ -687,14 +687,15 @@ For more details on this behavior, see the OpenFF Interchange documentation:
 :::{versionadded} 1.3.0
 :::
 
-The optional `gromacs:` block configures how PolyzyMD invokes GROMACS and
+The optional `engine:` block configures how PolyzyMD invokes GROMACS and
 allocates SLURM resources for GROMACS jobs. This block is only used when
 `--engine gromacs` is passed to `submit`, `run`, or `recover`.
 
 ### Minimal Example
 
 ```yaml
-gromacs:
+engine:
+  type: gromacs
   module_load: "module load gcc/11.2.0 gromacs/2024.2"
   ntmpi: 1
   ntomp: 8
@@ -703,7 +704,8 @@ gromacs:
 ### GPU Example
 
 ```yaml
-gromacs:
+engine:
+  type: gromacs
   gpu: true
   gpus: 1
   gmx_binary: "gmx"

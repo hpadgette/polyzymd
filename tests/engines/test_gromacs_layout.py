@@ -28,10 +28,11 @@ def _make_engine(system_name: str = "system") -> GromacsEngine:
     config.simulation_phases.production.duration = 100.0
     config.simulation_phases.production.time_step = 2.0
     config.simulation_phases.production.samples = 250
-    config.gromacs.gmx_binary = None
-    config.gromacs.grompp_flags = ""
-    config.gromacs.mdrun_flags = ""
-    config.gromacs.module_load = None
+    config.engine.type = "gromacs"
+    config.engine.gmx_binary = None
+    config.engine.grompp_flags = ""
+    config.engine.mdrun_flags = ""
+    config.engine.module_load = None
     return GromacsEngine(config=config, gmx_binary="gmx")
 
 

@@ -25,6 +25,7 @@ import yaml
 from pydantic import ValidationError
 
 from polyzymd.cli.colors import colored_echo, echo_logo, setup_colored_logging
+from polyzymd.config.schema import GromacsEngineConfig
 from polyzymd.core.branding import prepend_file_header
 
 # Bootstrap a minimal root handler so suppress_openff_logs() works at import
@@ -172,7 +173,13 @@ def _resolve_engine_name(sim_config: object, override: str | None = None) -> str
     """
     if override:
         return override.lower()
-    return getattr(sim_config, "engine", "openmm") or "openmm"
+    engine_cfg = getattr(sim_config, "engine", None)
+    if isinstance(engine_cfg, str):
+        return engine_cfg.lower()
+    engine_type = getattr(engine_cfg, "type", None)
+    if isinstance(engine_type, str):
+        return engine_type.lower()
+    return "openmm"
 
 
 def _generate_system_prefix(sim_config: object) -> str:
@@ -1130,7 +1137,13 @@ def _print_gromacs_dry_run_details(
 
     phase = "workflow"
     engine_impl = create_engine(sim_config, override="gromacs", defer_binary=True)
-    gromacs_cfg = sim_config.gromacs
+    gromacs_cfg = sim_config.engine
+    if not isinstance(gromacs_cfg, GromacsEngineConfig):
+        # Compatibility for lightweight test mocks that still use a flat
+        # `config.gromacs` namespace
+        gromacs_cfg = getattr(sim_config, "gromacs", None)
+    if gromacs_cfg is None:
+        raise click.UsageError("GROMACS dry-run details require a GROMACS engine config")
 
     base_slurm = SlurmConfig.from_preset(preset)
     if time_limit:
@@ -2743,9 +2756,13 @@ def recover(
 
         from polyzymd.workflow.slurm_submit import run_sbatch
 
-        module_load = (
-            getattr(sim_config.gromacs, "module_load", None) if sim_config.gromacs else None
-        )
+        module_load = None
+        if isinstance(sim_config.engine, GromacsEngineConfig):
+            module_load = sim_config.engine.module_load
+        else:
+            legacy_gromacs_cfg = getattr(sim_config, "gromacs", None)
+            if legacy_gromacs_cfg is not None:
+                module_load = getattr(legacy_gromacs_cfg, "module_load", None)
         result = run_sbatch(recovery_path, module_load=module_load)
         if result.returncode == 0:
             colored_echo(f"Submitted: {result.stdout.strip()}", phase="workflow")

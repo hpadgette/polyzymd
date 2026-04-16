@@ -120,7 +120,7 @@ class TestResolveEngineName:
 
         from polyzymd.cli.main import _resolve_engine_name
 
-        config = SimpleNamespace(engine="openmm")
+        config = SimpleNamespace(engine=SimpleNamespace(type="openmm"))
         assert _resolve_engine_name(config, override="gromacs") == "gromacs"
 
     def test_reads_config_engine(self) -> None:
@@ -129,7 +129,7 @@ class TestResolveEngineName:
 
         from polyzymd.cli.main import _resolve_engine_name
 
-        config = SimpleNamespace(engine="gromacs")
+        config = SimpleNamespace(engine=SimpleNamespace(type="gromacs"))
         assert _resolve_engine_name(config) == "gromacs"
 
     def test_defaults_to_openmm(self) -> None:
@@ -156,7 +156,7 @@ class TestResolveEngineName:
 
         from polyzymd.cli.main import _resolve_engine_name
 
-        config = SimpleNamespace(engine="openmm")
+        config = SimpleNamespace(engine=SimpleNamespace(type="openmm"))
         assert _resolve_engine_name(config, override="GROMACS") == "gromacs"
 
 
@@ -700,7 +700,12 @@ class TestSubmitEngineAware:
         mock_create_engine.return_value = mock_engine
 
         mock_config = _make_dry_run_config()
-        mock_config.engine = "gromacs"
+        mock_config.engine = SimpleNamespace(
+            type="gromacs",
+            slurm_ntasks=None,
+            gpu=False,
+            gmx_binary=None,
+        )
         mock_config.gromacs = SimpleNamespace(
             gmx_binary=None,
             gpu=True,
@@ -1133,7 +1138,6 @@ class TestSubmitConstraintOption:
         mock_config.gromacs = SimpleNamespace(
             grompp_flags="", mdrun_flags="", module_load=None, gmx_binary=None
         )
-        mock_config.gromacs.slurm_ntasks = None
         mock_config.generate_system_name = lambda: "test_system"
         mock_from_yaml.return_value = mock_config
         mock_engine_submit.return_value = {
@@ -1179,7 +1183,12 @@ class TestSubmitConstraintOption:
         """submit --engine gromacs should pass partition/qos/email to SlurmConfig."""
         _ = mock_resolve_gmx
         mock_config = _make_dry_run_config()
-        mock_config.engine = "gromacs"
+        mock_config.engine = SimpleNamespace(
+            type="gromacs",
+            slurm_ntasks=None,
+            gpu=False,
+            gmx_binary=None,
+        )
         mock_config.gromacs = SimpleNamespace(
             grompp_flags="",
             mdrun_flags="",
@@ -1410,7 +1419,6 @@ class TestSubmitGromacsDuplicateGuard:
             module_load=None,
             gmx_binary=None,
         )
-        mock_config.gromacs.slurm_ntasks = None
         mock_config.generate_system_name = lambda: "test_system"
         mock_from_yaml.return_value = mock_config
 
@@ -1444,14 +1452,18 @@ class TestSubmitGromacsDuplicateGuard:
         """submit --engine gromacs --force should bypass duplicate guard."""
         _ = mock_resolve, mock_create_name, mock_check
         mock_config = _make_dry_run_config()
-        mock_config.engine = "gromacs"
+        mock_config.engine = SimpleNamespace(
+            type="gromacs",
+            slurm_ntasks=None,
+            gpu=False,
+            gmx_binary=None,
+        )
         mock_config.gromacs = SimpleNamespace(
             grompp_flags="",
             mdrun_flags="",
             module_load=None,
             gmx_binary=None,
         )
-        mock_config.gromacs.slurm_ntasks = None
         mock_config.generate_system_name = lambda: "test_system"
         mock_from_yaml.return_value = mock_config
         mock_submit.return_value = {

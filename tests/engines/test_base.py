@@ -58,7 +58,8 @@ class TestResolveEngineWorkingDirectory:
     def test_gromacs_appends_subdir(self, tmp_path):
         """GROMACS should append /gromacs/ to replicate root."""
         config = MagicMock()
-        config.gromacs.gmx_binary = None
+        config.engine.type = "gromacs"
+        config.engine.gmx_binary = None
         engine = GromacsEngine(config=config, gmx_binary="gmx")
         result = engine.resolve_engine_working_directory(tmp_path / "system_run1")
         assert result == tmp_path / "system_run1" / "gromacs"
@@ -80,7 +81,8 @@ class TestGetEngineWorkingDirectory:
         config.get_working_directory.return_value = (
             tmp_path / "scratch" / "CALB_PEG_100ns_343K_run1"
         )
-        config.gromacs.gmx_binary = None
+        config.engine.type = "gromacs"
+        config.engine.gmx_binary = None
         engine = GromacsEngine(config=config, gmx_binary="gmx")
         result = engine.get_engine_working_directory(config, 1)
         assert result == tmp_path / "scratch" / "CALB_PEG_100ns_343K_run1" / "gromacs"

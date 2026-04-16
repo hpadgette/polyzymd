@@ -32,7 +32,7 @@ def resolve_gromacs_binary(config: object = None, *, gpu: bool = False) -> str:
 
     Precedence:
 
-    - ``config.gromacs.gmx_binary``
+    - ``config.engine.gmx_binary``
     - ``$GMX_BIN`` environment variable
     - ``gmx`` from ``PATH``
     - ``gmx_mpi`` from ``PATH`` (CPU mode only)
@@ -64,7 +64,10 @@ def resolve_gromacs_binary(config: object = None, *, gpu: bool = False) -> str:
         build (which lacks CUDA support).
     """
     if config is not None:
-        gromacs_cfg = getattr(config, "gromacs", None)
+        engine_cfg = getattr(config, "engine", None)
+        gromacs_cfg = engine_cfg if getattr(engine_cfg, "type", None) == "gromacs" else None
+        if gromacs_cfg is None:
+            gromacs_cfg = getattr(config, "gromacs", None)
         if gromacs_cfg is not None:
             cfg_binary = getattr(gromacs_cfg, "gmx_binary", None)
             if cfg_binary:
@@ -100,7 +103,7 @@ def resolve_gromacs_binary(config: object = None, *, gpu: bool = False) -> str:
             return gmx_mpi_path
 
     raise FileNotFoundError(
-        "Could not resolve GROMACS binary. Set config.gromacs.gmx_binary, "
+        "Could not resolve GROMACS binary. Set config.engine.gmx_binary, "
         "set GMX_BIN, or install gmx on PATH"
         + (" (GPU mode requires the thread-MPI gmx binary)" if gpu else "")
     )

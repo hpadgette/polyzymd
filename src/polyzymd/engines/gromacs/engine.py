@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 from typing import Any, ClassVar
 
+from polyzymd.config.schema import GromacsEngineConfig
 from polyzymd.engines.base import EngineSubmitRequest, SimulationEngine, TrajectoryLayout
 from polyzymd.simulation.progress import SimulationProgress
 from polyzymd.workflow.slurm import SlurmConfig
@@ -35,6 +36,32 @@ class GromacsEngine(SimulationEngine):
         self._config = config
         self._gmx_binary = gmx_binary
 
+    @property
+    def _gromacs_config(self) -> GromacsEngineConfig:
+        """Return validated GROMACS engine settings.
+
+        Returns
+        -------
+        GromacsEngineConfig
+            Typed GROMACS engine configuration
+
+        Raises
+        ------
+        TypeError
+            If the simulation config does not use the GROMACS engine
+        """
+        engine_cfg = getattr(self._config, "engine", None)
+        if isinstance(engine_cfg, GromacsEngineConfig):
+            return engine_cfg
+
+        if getattr(engine_cfg, "type", None) == "gromacs":
+            return engine_cfg
+
+        legacy_cfg = getattr(self._config, "gromacs", None)
+        if legacy_cfg is None:
+            raise TypeError("GromacsEngine requires config.engine to be GromacsEngineConfig")
+        return legacy_cfg
+
     @classmethod
     def from_config(cls, config: object, defer_binary: bool = False) -> GromacsEngine:
         """Create a GROMACS engine from simulation config.
@@ -60,8 +87,16 @@ class GromacsEngine(SimulationEngine):
             If GPU mode is enabled but the resolved binary is a real-MPI
             build (which typically lacks CUDA support).
         """
-        gromacs_cfg = getattr(config, "gromacs", None)
-        gpu = getattr(gromacs_cfg, "gpu", False) if gromacs_cfg else False
+        engine_cfg = getattr(config, "engine", None)
+        if (
+            isinstance(engine_cfg, GromacsEngineConfig)
+            or getattr(engine_cfg, "type", None) == "gromacs"
+        ):
+            gromacs_cfg = engine_cfg
+            gpu = gromacs_cfg.gpu
+        else:
+            gromacs_cfg = getattr(config, "gromacs", None)
+            gpu = getattr(gromacs_cfg, "gpu", False) if gromacs_cfg else False
         if defer_binary:
             configured = getattr(gromacs_cfg, "gmx_binary", None) if gromacs_cfg else None
             gmx_binary = configured or "gmx"
@@ -211,15 +246,15 @@ class GromacsEngine(SimulationEngine):
             slurm_config=effective_slurm,
             pixi_env=pixi_env,
             gmx_binary=self._gmx_binary,
-            grompp_flags=self._config.gromacs.grompp_flags,
+            grompp_flags=self._gromacs_config.grompp_flags,
             mdrun_flags=effective_mdrun_flags,
             mdrun_flags_eq=mdrun_flags_eq,
             mdrun_flags_prod=mdrun_flags_prod,
-            command_prefix=self._config.gromacs.command_prefix,
-            mpi_launcher_flags=self._config.gromacs.mpi_launcher_flags,
-            module_load=self._config.gromacs.module_load,
-            env_exports=self._config.gromacs.env_exports,
-            setup_commands=self._config.gromacs.setup_commands,
+            command_prefix=self._gromacs_config.command_prefix,
+            mpi_launcher_flags=self._gromacs_config.mpi_launcher_flags,
+            module_load=self._gromacs_config.module_load,
+            env_exports=self._gromacs_config.env_exports,
+            setup_commands=self._gromacs_config.setup_commands,
         )
         script = generator.generate_job_script(
             config_path=str(request.config_path),
@@ -247,7 +282,7 @@ class GromacsEngine(SimulationEngine):
         """
         from dataclasses import replace
 
-        gromacs_cfg = self._config.gromacs
+        gromacs_cfg = self._gromacs_config
         overrides: dict[str, Any] = {
             "ntasks": (
                 gromacs_cfg.slurm_ntasks
@@ -288,7 +323,7 @@ class GromacsEngine(SimulationEngine):
             Resolved SLURM config with hardware overrides.
         base_flags : str | None, optional
             Override for base flags instead of
-            ``self._config.gromacs.mdrun_flags``.
+            ``self._gromacs_config.mdrun_flags``.
 
         Returns
         -------
@@ -297,7 +332,7 @@ class GromacsEngine(SimulationEngine):
         """
         import shlex
 
-        raw = base_flags if base_flags is not None else self._config.gromacs.mdrun_flags
+        raw = base_flags if base_flags is not None else self._gromacs_config.mdrun_flags
         tokens = shlex.split(raw) if raw else []
         token_set = set(tokens)
 
@@ -305,13 +340,13 @@ class GromacsEngine(SimulationEngine):
 
         extras: list[str] = []
         if not mpi_build and "-ntmpi" not in token_set:
-            extras.append(f"-ntmpi {self._config.gromacs.ntmpi}")
+            extras.append(f"-ntmpi {self._gromacs_config.ntmpi}")
         if "-ntomp" not in token_set:
             extras.append(f"-ntomp {effective_slurm.cpus_per_task}")
 
         # GPU offload flags — auto-add when gpu:true, skip if user already
         # specified the flag key (e.g., user has "-nb cpu" → don't add "-nb gpu")
-        if self._config.gromacs.gpu:
+        if self._gromacs_config.gpu:
             _GPU_OFFLOAD_FLAGS = [
                 ("-nb", "gpu"),
                 ("-pme", "gpu"),
@@ -341,8 +376,8 @@ class GromacsEngine(SimulationEngine):
             Stage-specific mdrun flags for equilibration and production.
             ``None`` indicates fallback to global ``mdrun_flags`` in script.
         """
-        eq_raw = getattr(self._config.gromacs, "mdrun_flags_equilibration", None)
-        prod_raw = getattr(self._config.gromacs, "mdrun_flags_production", None)
+        eq_raw = self._gromacs_config.mdrun_flags_equilibration
+        prod_raw = self._gromacs_config.mdrun_flags_production
 
         eq_flags = self._resolve_mdrun_flags_for_raw(eq_raw, effective_slurm) if eq_raw else None
         prod_flags = (
@@ -381,7 +416,7 @@ class GromacsEngine(SimulationEngine):
             Submission metadata with script path and optional SLURM job id.
         """
         script_path = self.prepare_submission(request)
-        module_load = self._config.gromacs.module_load
+        module_load = self._gromacs_config.module_load
 
         if not module_load and shutil.which("sbatch") is None:
             return {

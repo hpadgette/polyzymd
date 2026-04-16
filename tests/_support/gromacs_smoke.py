@@ -32,10 +32,9 @@ def make_gromacs_config(tmp_path: Path) -> MagicMock:
         ``GromacsEngine`` layout resolution.
     """
     config = MagicMock()
-    config.engine = "gromacs"
-
-    config.gromacs = MagicMock()
-    config.gromacs.gmx_binary = "gmx"
+    config.engine = MagicMock()
+    config.engine.type = "gromacs"
+    config.engine.gmx_binary = "gmx"
 
     config.generate_system_name = MagicMock(return_value="test_system")
     config.get_working_directory = MagicMock(

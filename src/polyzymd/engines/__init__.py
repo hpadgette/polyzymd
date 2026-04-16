@@ -56,7 +56,15 @@ def create_engine(
     SimulationEngine
         Instantiated engine backend.
     """
-    engine_name = override or getattr(config, "engine", "openmm") or "openmm"
+    if override:
+        engine_name = override.lower()
+    else:
+        engine_cfg = getattr(config, "engine", None)
+        if isinstance(engine_cfg, str):
+            engine_name = engine_cfg.lower()
+        else:
+            engine_type = getattr(engine_cfg, "type", None)
+            engine_name = engine_type.lower() if isinstance(engine_type, str) else "openmm"
     cls = get_engine_class(engine_name)
     if engine_name.lower() == "gromacs":
         return cls.from_config(config, defer_binary=defer_binary)

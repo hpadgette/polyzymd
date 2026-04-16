@@ -11,7 +11,7 @@ import logging
 import shlex
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -1150,7 +1150,6 @@ class OpenMMEngineConfig(BaseModel):
     """OpenMM-specific engine settings.
 
     These settings control OpenMM platform selection and device configuration.
-    Only relevant when ``engine`` is ``"openmm"``.
 
     Attributes:
         platform: OpenMM platform to use for computation.
@@ -1160,6 +1159,7 @@ class OpenMMEngineConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    type: Literal["openmm"] = Field("openmm", description="Engine discriminator")
     platform: str = Field("CUDA", description="OpenMM compute platform")
     device_index: str | None = Field(None, description="GPU device index")
     precision: str = Field("mixed", description="Floating-point precision")
@@ -1200,6 +1200,7 @@ class GromacsEngineConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    type: Literal["gromacs"] = Field("gromacs", description="Engine discriminator")
     gmx_binary: str | None = Field(None, description="GROMACS binary path or name")
     mdrun_flags: str = Field("", description="Extra flags for gmx mdrun (all stages)")
     grompp_flags: str = Field("-maxwarn 1", description="Extra flags for gmx grompp")
@@ -1338,6 +1339,12 @@ class GromacsEngineConfig(BaseModel):
         return self
 
 
+Engine = Annotated[
+    OpenMMEngineConfig | GromacsEngineConfig,
+    Field(discriminator="type"),
+]
+
+
 # =============================================================================
 # Main Simulation Configuration
 # =============================================================================
@@ -1388,13 +1395,7 @@ class SimulationConfig(BaseModel):
     force_field: ForceFieldConfig = Field(
         default_factory=ForceFieldConfig, description="Force field settings"
     )
-    engine: Literal["openmm", "gromacs"] = Field("openmm", description="Simulation engine to use")
-    openmm: OpenMMEngineConfig = Field(
-        default_factory=OpenMMEngineConfig, description="OpenMM engine settings"
-    )
-    gromacs: GromacsEngineConfig = Field(
-        default_factory=GromacsEngineConfig, description="GROMACS engine settings"
-    )
+    engine: Engine = Field(default_factory=OpenMMEngineConfig, description="Simulation engine")
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "SimulationConfig":
