@@ -11,11 +11,14 @@ import logging
 import shlex
 from enum import Enum
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from polyzymd.core.restraint_types import RestraintType
+
+if TYPE_CHECKING:  # pragma: no cover
+    from polyzymd.config.layout import SimulationLayout
 
 LOGGER = logging.getLogger(__name__)
 
@@ -1377,102 +1380,50 @@ class SimulationConfig(BaseModel):
 
         save_config(self, path)
 
+    @property
+    def layout(self) -> SimulationLayout:
+        """Filesystem-layout helper for this configuration.
+
+        Path-templating, scratch directory resolution, and replicate-discovery
+        logic live on :class:`polyzymd.config.layout.SimulationLayout` rather
+        than directly on this model.  The helper is constructed on demand and
+        holds only a reference to ``self``; calling the layout methods
+        directly on ``SimulationConfig`` still works via delegating shims
+        below, but new code should prefer ``config.layout.<method>``.
+        """
+        from polyzymd.config.layout import SimulationLayout
+
+        return SimulationLayout(self)
+
     def get_working_directory(self, replicate: int = 1) -> Path:
         """Get the working directory path for a given replicate (in scratch).
 
-        This returns the path where simulation output (trajectories, checkpoints)
-        will be written, which is in the scratch directory.
-
-        Args:
-            replicate: Replicate number
-
-        Returns:
-            Path to the working directory (in scratch)
+        Delegates to :meth:`SimulationLayout.get_working_directory`.
         """
-        dir_name = self._format_run_directory_name(replicate)
-        return self.output.effective_scratch_directory / dir_name
+        return self.layout.get_working_directory(replicate)
 
     def get_projects_directory(self) -> Path:
         """Get the projects directory path.
 
-        This is where scripts, configs, and logs are stored.
-
-        Returns:
-            Path to the projects directory
+        Delegates to :meth:`SimulationLayout.get_projects_directory`.
         """
-        return self.output.projects_directory
+        return self.layout.get_projects_directory()
 
     def discover_replicate_dirs(self) -> list[tuple[int, Path]]:
         """Auto-detect all replicate directories on disk.
 
-        Builds a glob pattern from the naming template with
-        ``replicate="*"`` and scans the effective scratch directory.
-
-        Returns:
-            Sorted list of ``(replicate_number, directory_path)`` tuples.
+        Delegates to :meth:`SimulationLayout.discover_replicate_dirs`.
         """
-        import re
-
-        # Build the same template values as _format_run_directory_name
-        # but substitute replicate with "*" for globbing.
-        polymer_type = "none"
-        if self.polymers and self.polymers.enabled:
-            probs = {m.label: m.probability for m in self.polymers.monomers}
-            sorted_labels = sorted(probs.keys())
-            composition = "_".join(f"{lbl}{probs[lbl] * 100:.0f}" for lbl in sorted_labels)
-            polymer_type = f"{self.polymers.type_prefix}_{composition}"
-
-        substrate_name = self.substrate.name if self.substrate else "apo"
-
-        glob_pattern = self.output.naming_template.format(
-            enzyme=self.enzyme.name,
-            substrate=substrate_name.replace("-", ""),
-            polymer_type=polymer_type,
-            temperature=int(self.thermodynamics.temperature),
-            replicate="*",
-            duration=int(self.simulation_phases.production.duration),
-        )
-
-        scratch = self.output.effective_scratch_directory
-        results: list[tuple[int, Path]] = []
-        for path in scratch.glob(glob_pattern):
-            if not path.is_dir():
-                continue
-            match = re.search(r"run(\d+)$", path.name)
-            if match:
-                results.append((int(match.group(1)), path))
-
-        results.sort(key=lambda t: t[0])
-        return results
+        return self.layout.discover_replicate_dirs()
 
     def _format_run_directory_name(self, replicate: int) -> str:
         """Format the run directory name for a replicate.
 
-        Args:
-            replicate: Replicate number
-
-        Returns:
-            Formatted directory name
+        Delegates to :meth:`SimulationLayout.format_run_directory_name`.
+        Preserved as a private shim because existing callers (tests,
+        internal helpers) still use the underscored name.
         """
-        polymer_type = "none"
-        if self.polymers and self.polymers.enabled:
-            # Format polymer type with full composition info
-            # Sort by label (A, B, C...) alphabetically - user controls which is "A"
-            probs = {m.label: m.probability for m in self.polymers.monomers}
-            sorted_labels = sorted(probs.keys())
-            composition = "_".join(f"{lbl}{probs[lbl] * 100:.0f}" for lbl in sorted_labels)
-            polymer_type = f"{self.polymers.type_prefix}_{composition}"
-
-        substrate_name = self.substrate.name if self.substrate else "apo"
-
-        return self.output.format_directory_name(
-            enzyme=self.enzyme.name,
-            substrate=substrate_name.replace("-", ""),
-            polymer_type=polymer_type,
-            temperature=self.thermodynamics.temperature,
-            replicate=replicate,
-            duration=self.simulation_phases.production.duration,
-        )
+        return self.layout.format_run_directory_name(replicate)
 
     def to_signac_statepoint(self, replicate: int = 1) -> dict[str, Any]:
         """Convert configuration to a Signac-compatible state point dictionary.

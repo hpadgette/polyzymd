@@ -47,17 +47,17 @@ def _make_mock_config(scratch_dir: Path, template: str | None = None):
 
 
 class TestDiscoverReplicateDirs:
-    """Unit tests for SimulationConfig.discover_replicate_dirs()."""
+    """Unit tests for SimulationLayout.discover_replicate_dirs()."""
 
     def test_finds_matching_directories(self, tmp_path):
-        from polyzymd.config.schema import SimulationConfig
+        from polyzymd.config.layout import SimulationLayout
 
         base_name = "fnIII_apo_OEGMA-SBMA_A50_B50_100ns_310K"
         for i in (1, 2, 3):
             (tmp_path / f"{base_name}_run{i}").mkdir()
 
         mock = _make_mock_config(tmp_path)
-        result = SimulationConfig.discover_replicate_dirs(mock)
+        result = SimulationLayout(mock).discover_replicate_dirs()
 
         assert len(result) == 3
         assert [replicate[0] for replicate in result] == [1, 2, 3]
@@ -65,40 +65,40 @@ class TestDiscoverReplicateDirs:
             assert path.name.endswith(f"_run{number}")
 
     def test_returns_sorted(self, tmp_path):
-        from polyzymd.config.schema import SimulationConfig
+        from polyzymd.config.layout import SimulationLayout
 
         base_name = "fnIII_apo_OEGMA-SBMA_A50_B50_100ns_310K"
         for i in (5, 2, 8, 1):
             (tmp_path / f"{base_name}_run{i}").mkdir()
 
         mock = _make_mock_config(tmp_path)
-        result = SimulationConfig.discover_replicate_dirs(mock)
+        result = SimulationLayout(mock).discover_replicate_dirs()
 
         assert [replicate[0] for replicate in result] == [1, 2, 5, 8]
 
     def test_ignores_files(self, tmp_path):
-        from polyzymd.config.schema import SimulationConfig
+        from polyzymd.config.layout import SimulationLayout
 
         base_name = "fnIII_apo_OEGMA-SBMA_A50_B50_100ns_310K"
         (tmp_path / f"{base_name}_run1").mkdir()
         (tmp_path / f"{base_name}_run2").write_text("not a dir")
 
         mock = _make_mock_config(tmp_path)
-        result = SimulationConfig.discover_replicate_dirs(mock)
+        result = SimulationLayout(mock).discover_replicate_dirs()
 
         assert len(result) == 1
         assert result[0][0] == 1
 
     def test_empty_when_no_dirs(self, tmp_path):
-        from polyzymd.config.schema import SimulationConfig
+        from polyzymd.config.layout import SimulationLayout
 
         mock = _make_mock_config(tmp_path)
-        result = SimulationConfig.discover_replicate_dirs(mock)
+        result = SimulationLayout(mock).discover_replicate_dirs()
 
         assert result == []
 
     def test_ignores_non_matching_dirs(self, tmp_path):
-        from polyzymd.config.schema import SimulationConfig
+        from polyzymd.config.layout import SimulationLayout
 
         base_name = "fnIII_apo_OEGMA-SBMA_A50_B50_100ns_310K"
         (tmp_path / f"{base_name}_run1").mkdir()
@@ -106,7 +106,7 @@ class TestDiscoverReplicateDirs:
         (tmp_path / f"{base_name}_analysis").mkdir()
 
         mock = _make_mock_config(tmp_path)
-        result = SimulationConfig.discover_replicate_dirs(mock)
+        result = SimulationLayout(mock).discover_replicate_dirs()
 
         assert len(result) == 1
         assert result[0][0] == 1
