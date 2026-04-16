@@ -45,7 +45,9 @@ PREDEFINED_GROUPS: FrozenSet[str] = frozenset(
 # Backbone atom names (standard amino acids)
 BACKBONE_ATOM_NAMES: FrozenSet[str] = frozenset({"N", "CA", "C", "O"})
 
-# Common water residue names
+# Common water residue names across PDB / Amber / CHARMM / GROMACS conventions.
+# SOL is the GROMACS default for SPC/TIP3P water and must be recognized here
+# so exports to GROMACS round-trip through the solvent selector cleanly.
 WATER_RESIDUE_NAMES: FrozenSet[str] = frozenset(
     {
         "HOH",
@@ -56,6 +58,7 @@ WATER_RESIDUE_NAMES: FrozenSet[str] = frozenset(
         "SPC",
         "SPCE",
         "OPC",
+        "SOL",
     }
 )
 
