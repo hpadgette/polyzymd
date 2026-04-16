@@ -870,7 +870,7 @@ def test_resource_validation_rejects_invalid_cpu_count() -> None:
 
 def test_sanitize_slurm_rejects_newlines() -> None:
     """SLURM sanitizer should reject newline injection attempts."""
-    with pytest.raises(ValueError, match="Unsafe SLURM value"):
+    with pytest.raises(ValueError, match="unsafe characters"):
         _sanitize_slurm_value("normal\n#SBATCH --wrap=bad", "partition")
 
 
@@ -885,7 +885,7 @@ def test_sanitize_slurm_rejects_shell_metacharacters() -> None:
         "normal < /etc/passwd",
         "normal > /tmp/evil",
     ):
-        with pytest.raises(ValueError, match="Unsafe SLURM value"):
+        with pytest.raises(ValueError, match="unsafe characters"):
             _sanitize_slurm_value(bad_value, "partition")
 
 

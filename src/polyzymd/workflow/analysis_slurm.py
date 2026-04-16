@@ -219,6 +219,11 @@ def _utc_now() -> str:
 def _sanitize_slurm_value(value: str, field_name: str) -> str:
     """Validate a SLURM value before writing it into scripts.
 
+    Thin wrapper over :func:`polyzymd.workflow._validators.safe_sbatch_value`
+    applied with ``kind="script"``.  Kept for backwards compatibility with
+    existing call sites; prefer importing ``safe_sbatch_value`` directly in
+    new code.
+
     Parameters
     ----------
     value : str
@@ -229,22 +234,17 @@ def _sanitize_slurm_value(value: str, field_name: str) -> str:
     Returns
     -------
     str
-        Sanitized value.
+        Sanitized value (unchanged when safe).
 
     Raises
     ------
     ValueError
-        If value contains unsafe characters or is too long.
+        If the value contains unsafe characters, disallowed whitespace,
+        or exceeds the 128-character limit.
     """
-    if len(value) > 128:
-        raise ValueError(f"Unsafe SLURM value for '{field_name}': exceeds 128 characters")
-    if any(ch.isspace() for ch in value):
-        raise ValueError(f"Unsafe SLURM value for '{field_name}': whitespace is not allowed")
-    if any(token in value for token in ("\n", "\r", ";", "`", "$(", "${", "|", "<", ">")):
-        raise ValueError(
-            f"Unsafe SLURM value for '{field_name}': contains disallowed shell characters"
-        )
-    return value
+    from polyzymd.workflow._validators import safe_sbatch_value
+
+    return safe_sbatch_value(value, field_name, kind="script")
 
 
 def _sanitize_path_for_script(path: Path) -> str:
