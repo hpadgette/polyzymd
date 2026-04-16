@@ -89,6 +89,8 @@ class EnzymeConfig(BaseModel):
         description: Optional description of the enzyme
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(..., description="Enzyme identifier")
     pdb_path: Path = Field(..., description="Path to enzyme PDB file")
     description: str | None = Field(None, description="Optional description")
@@ -117,6 +119,8 @@ class SubstrateConfig(BaseModel):
         charge_method: Method for assigning partial charges
         residue_name: 3-letter residue name for topology (default: "LIG")
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(..., description="Substrate identifier")
     sdf_path: Path = Field(..., description="Path to docked conformers SDF")
@@ -166,6 +170,8 @@ class PolymerPackingConfig(BaseModel):
         >>> PolymerPackingConfig(box_vectors=[8.0, 10.0, 12.0])
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     padding: float = Field(2.0, gt=0.0, description="Box padding around solute (nm)")
     tolerance: float = Field(2.0, gt=0.0, description="PACKMOL tolerance (Angstrom)")
     movebadrandom: bool = Field(
@@ -206,6 +212,8 @@ class MonomerSpec(BaseModel):
         smiles: Raw monomer SMILES string (required for dynamic generation)
         residue_name: 3-character PDB residue name (auto-generated if not provided)
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     label: str = Field(..., min_length=1, max_length=1, description="Monomer label")
     probability: float = Field(..., ge=0.0, le=1.0, description="Selection probability")
@@ -259,6 +267,8 @@ class ReactionConfig(BaseModel):
         polymerization: Path to the polymerization reaction template (.rxn) or "default"
         termination: Path to the termination reaction template (.rxn) or "default"
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     initiation: Path = Field(..., description="Path to ATRP initiation .rxn file or 'default'")
     polymerization: Path = Field(
@@ -325,6 +335,8 @@ class PolymerConfig(BaseModel):
         packing: Settings for packing polymers around the solute
         random_seed: Random seed for polymer sequence generation (for reproducibility)
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     enabled: bool = Field(True, description="Include polymers in system")
     generation_mode: PolymerGenerationMode = Field(
@@ -439,6 +451,8 @@ class CoSolventSpec(BaseModel):
         ... )
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(..., description="Co-solvent identifier")
     smiles: str | None = Field(None, description="SMILES string (optional if in library)")
 
@@ -519,6 +533,8 @@ class PrimarySolventConfig(BaseModel):
         model: Water model to use (if type is "water")
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     type: str = Field("water", description="Primary solvent type")
     model: WaterModel = Field(WaterModel.TIP3P, description="Water model")
 
@@ -532,6 +548,8 @@ class IonConfig(BaseModel):
         kcl_concentration: Additional KCl concentration in mol/L
         mgcl2_concentration: Additional MgCl2 concentration in mol/L
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     neutralize: bool = Field(True, description="Neutralize system charge")
     nacl_concentration: float = Field(0.1, ge=0.0, description="NaCl conc. (mol/L)")
@@ -549,6 +567,8 @@ class BoxConfig(BaseModel):
         tolerance: Minimum molecular spacing for PACKMOL in Angstrom
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     padding: float = Field(1.2, gt=0.0, description="Box padding (nm)")
     shape: BoxShape = Field(BoxShape.RHOMBIC_DODECAHEDRON, description="Box shape")
     target_density: float = Field(1.0, gt=0.0, description="Target density (g/mL)")
@@ -564,6 +584,8 @@ class SolventConfig(BaseModel):
         ions: Ion configuration
         box: Box geometry settings
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     primary: PrimarySolventConfig = Field(
         default_factory=PrimarySolventConfig, description="Primary solvent"
@@ -596,6 +618,8 @@ class AtomSelectionConfig(BaseModel):
         description: Optional human-readable description
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     selection: str = Field(..., description="MDAnalysis selection string")
     description: str | None = Field(None, description="Human-readable description")
 
@@ -612,6 +636,8 @@ class RestraintConfig(BaseModel):
         force_constant: Force constant in kJ/mol/nm^2
         enabled: Whether this restraint is active
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     type: RestraintType = Field(..., description="Restraint type")
     name: str = Field(..., description="Restraint identifier")
@@ -635,6 +661,8 @@ class ThermodynamicsConfig(BaseModel):
         pressure: System pressure in atmospheres (for NPT)
         salt_concentration: Ionic strength in mol/L (deprecated, use solvent.ions)
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     temperature: float = Field(..., gt=0.0, description="Temperature (K)")
     pressure: float = Field(1.0, gt=0.0, description="Pressure (atm)")
@@ -660,6 +688,8 @@ class SimulationPhaseConfig(BaseModel):
         checkpoint_interval: Wall-time interval (seconds) between restart
             checkpoints for preemption resilience
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     ensemble: Ensemble = Field(..., description="Thermodynamic ensemble")
     duration: float = Field(..., gt=0.0, description="Duration (ns)")
@@ -707,6 +737,8 @@ class PositionRestraintConfig(BaseModel):
         group: Predefined atom group name
         force_constant: Force constant in kJ/mol/nm^2 (4184.0 = 1.0 kcal/mol/A^2)
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     group: str = Field(
         ...,
@@ -763,6 +795,8 @@ class EquilibrationStageConfig(BaseModel):
         barostat: Optional barostat type (for NPT ensemble)
         barostat_frequency: Optional barostat update frequency
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(..., description="Stage identifier (used in output paths)")
     duration: float = Field(..., gt=0.0, description="Duration (ns)")
@@ -975,6 +1009,8 @@ class OutputConfig(BaseModel):
           naming_template: "{enzyme}_{substrate}_{temperature}K_run{replicate}"
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     # Directory configuration
     projects_directory: Path = Field(
         Path("."),
@@ -1099,6 +1135,8 @@ class ForceFieldConfig(BaseModel):
         water: Water model force field (derived from solvent config)
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     protein: str = Field("ff14sb_off_impropers_0.0.4.offxml", description="Protein force field")
     small_molecule: str = Field("openff-2.0.0.offxml", description="Small molecule force field")
 
@@ -1119,6 +1157,8 @@ class OpenMMEngineConfig(BaseModel):
         device_index: GPU device index (platform-specific).
         precision: Floating-point precision mode.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     platform: str = Field("CUDA", description="OpenMM compute platform")
     device_index: str | None = Field(None, description="GPU device index")
@@ -1157,6 +1197,8 @@ class GromacsEngineConfig(BaseModel):
             when ``gpu`` is False.
         memory: SLURM ``--mem`` allocation for GROMACS jobs.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     gmx_binary: str | None = Field(None, description="GROMACS binary path or name")
     mdrun_flags: str = Field("", description="Extra flags for gmx mdrun (all stages)")
@@ -1325,6 +1367,8 @@ class SimulationConfig(BaseModel):
         >>> print(config.enzyme.name)
         "LipA"
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(..., description="Simulation identifier")
     description: str | None = Field(None, description="Simulation description")
