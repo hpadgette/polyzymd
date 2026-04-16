@@ -54,6 +54,7 @@ def generate_random_sequence(
     length: int,
     characters: List[str],
     probabilities: List[float],
+    rng: Optional[random.Random] = None,
 ) -> str:
     """Generate a random polymer sequence.
 
@@ -61,6 +62,8 @@ def generate_random_sequence(
         length: Number of monomers in the sequence.
         characters: List of monomer labels (e.g., ["A", "B"]).
         probabilities: Probability weights for each monomer.
+        rng: Optional ``random.Random`` instance for deterministic sampling.
+            When ``None``, the module-level ``random`` generator is used.
 
     Returns:
         Random sequence string.
@@ -69,7 +72,8 @@ def generate_random_sequence(
         >>> generate_random_sequence(5, ["A", "B"], [0.7, 0.3])
         'AABAA'  # example output
     """
-    return "".join(random.choices(characters, weights=probabilities, k=length))
+    chooser = rng.choices if rng is not None else random.choices
+    return "".join(chooser(characters, weights=probabilities, k=length))
 
 
 class PolymerBuilder:
@@ -231,7 +235,9 @@ class PolymerBuilder:
             FileNotFoundError: If SDF file not found and generation not allowed.
         """
         if seed is not None:
-            random.seed(seed)
+            rng: Optional[random.Random] = random.Random(seed)
+        else:
+            rng = None
 
         LOGGER.info(
             f"Generating {count} polymer chains with length {self._length}, "
@@ -240,7 +246,7 @@ class PolymerBuilder:
 
         # Generate random sequences
         raw_sequences = [
-            generate_random_sequence(self._length, self._characters, self._probabilities)
+            generate_random_sequence(self._length, self._characters, self._probabilities, rng=rng)
             for _ in range(count)
         ]
 
