@@ -24,21 +24,41 @@ from openmm.unit import Quantity
 def quantity_to_dict(q: Quantity) -> Dict[str, Any]:
     """Convert an OpenMM Quantity to a serializable dictionary.
 
-    Args:
-        q: OpenMM Quantity with units
+    Parameters
+    ----------
+    q : openmm.unit.Quantity
+        OpenMM Quantity with units.
 
-    Returns:
-        Dictionary with value and unit information
+    Returns
+    -------
+    dict
+        Dictionary with ``__class__`` and ``__values__`` keys describing
+        the numeric value and its unit string.
+
+    Raises
+    ------
+    TypeError
+        If ``q`` is not an OpenMM :class:`~openmm.unit.Quantity`. A bare
+        ``float``/``int`` is rejected explicitly because silently treating
+        it as unitless would drop unit information from checkpoints and
+        corrupt round-trip restoration via :func:`quantity_from_dict`.
     """
-    # Get the unit as a string
-    unit_str = str(q.unit)
+    if not isinstance(q, Quantity):
+        raise TypeError(
+            f"quantity_to_dict expected an openmm.unit.Quantity, got "
+            f"{type(q).__name__}: {q!r}. Wrap scalars with an explicit unit "
+            "(e.g. `value * openmm.unit.nanometer`) before serializing."
+        )
 
-    # Handle inverse units (e.g., /picosecond)
+    # Handle inverse units (e.g., /picosecond) where ``value_in_unit(q.unit)``
+    # can raise; fall back to the private ``_value`` attribute that OpenMM
+    # consistently exposes across its Quantity variants.
     if hasattr(q, "_value"):
         value = q._value
     else:
         value = q.value_in_unit(q.unit)
 
+    unit_str = str(q.unit)
     return {"__class__": "Quantity", "__values__": {"value": value, "unit": unit_str}}
 
 
