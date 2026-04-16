@@ -407,92 +407,26 @@ class ContinuationManager:
         LOGGER.info(f"Saved system to {system_path}")
 
     def _write_segment_started(self, total_steps: int) -> None:
-        """Write a RUNNING segment record to progress.json at segment start.
+        """Delegate to :func:`_progress_helpers.write_segment_started`.
 
-        This marks the segment as actively executing so that
-        ``check-progress`` can distinguish a running simulation from
-        one that was interrupted. The record is later updated to
-        COMPLETED or INTERRUPTED by the corresponding handler.
-
-        Parameters
-        ----------
-        total_steps : int
-            Total steps planned for this segment.
+        Kept as an instance method for backwards compatibility with code
+        that monkeypatches it in tests; the canonical implementation is
+        shared with :class:`polyzymd.simulation.runner.SimulationRunner`
+        via :mod:`polyzymd.simulation._progress_helpers`.
         """
-        from polyzymd.simulation.progress import (
-            SegmentRecord,
-            SegmentStatus,
-            SimulationStatus,
-            _update_or_append_segment,
-            load_progress,
-            progress_lock,
-            save_progress,
-        )
+        from polyzymd.simulation._progress_helpers import write_segment_started
 
-        with progress_lock(self._working_dir):
-            progress = load_progress(self._working_dir)
-            if progress is None:
-                LOGGER.warning("No progress file found — skipping segment-started write")
-                return
-
-            record = SegmentRecord(
-                index=self._segment_index,
-                steps_completed=0,
-                steps_requested=total_steps,
-                samples_written=0,
-                status=SegmentStatus.RUNNING,
-            )
-
-            _update_or_append_segment(progress, record)
-            progress.status = SimulationStatus.RUNNING
-
-            save_progress(self._working_dir, progress)
-        LOGGER.info(f"Marked segment {self._segment_index} as RUNNING in progress file")
+        write_segment_started(self._working_dir, self._segment_index, total_steps)
 
     def _update_progress_running(
         self,
         steps_done: int,
         timestep_fs: float,
     ) -> None:
-        """Periodically update the RUNNING segment's step count.
+        """Delegate to :func:`_progress_helpers.update_progress_running`."""
+        from polyzymd.simulation._progress_helpers import update_progress_running
 
-        Called during the simulation loop to keep ``progress.json``
-        up to date so that ``check-progress`` can show real-time
-        remaining nanoseconds.
-
-        Parameters
-        ----------
-        steps_done : int
-            Steps completed so far in this segment.
-        timestep_fs : float
-            Integration timestep in femtoseconds.
-        """
-        from polyzymd.simulation.progress import (
-            SegmentStatus,
-            SimulationStatus,
-            load_progress,
-            progress_lock,
-            save_progress,
-        )
-
-        with progress_lock(self._working_dir):
-            progress = load_progress(self._working_dir)
-            if progress is None:
-                return
-
-            # Find and update the existing RUNNING record
-            for seg in progress.segments:
-                if seg.index == self._segment_index and seg.status == SegmentStatus.RUNNING:
-                    seg.steps_completed = steps_done
-                    seg.duration_ns = (steps_done * timestep_fs) / 1e6
-                    break
-            else:
-                # No RUNNING record found — shouldn't happen, but be safe
-                return
-
-            progress.status = SimulationStatus.RUNNING
-            save_progress(self._working_dir, progress)
-        LOGGER.debug(f"Updated running progress: segment {self._segment_index}, {steps_done} steps")
+        update_progress_running(self._working_dir, self._segment_index, steps_done, timestep_fs)
 
     def _update_progress_completed(
         self,
@@ -501,60 +435,16 @@ class ContinuationManager:
         duration_ns: float,
         timestep_fs: float,
     ) -> None:
-        """Update progress file after successful segment completion.
+        """Delegate to :func:`_progress_helpers.update_progress_completed`."""
+        from polyzymd.simulation._progress_helpers import update_progress_completed
 
-        Parameters
-        ----------
-        total_steps : int
-            Steps completed in this segment.
-        num_samples : int
-            Samples written in this segment.
-        duration_ns : float
-            Simulation time of this segment in nanoseconds.
-        timestep_fs : float
-            Integration timestep in femtoseconds.
-        """
-        from polyzymd.simulation.progress import (
-            SegmentRecord,
-            SegmentStatus,
-            SimulationStatus,
-            _update_or_append_segment,
-            load_progress,
-            progress_lock,
-            save_progress,
-        )
-
-        with progress_lock(self._working_dir):
-            progress = load_progress(self._working_dir)
-            if progress is None:
-                LOGGER.warning("No progress file found — skipping progress update")
-                return
-
-            record = SegmentRecord(
-                index=self._segment_index,
-                steps_completed=total_steps,
-                steps_requested=total_steps,
-                samples_written=num_samples,
-                status=SegmentStatus.COMPLETED,
-                duration_ns=duration_ns,
-            )
-            from polyzymd.simulation.progress import _now_iso
-
-            record.finished_at = _now_iso()
-
-            _update_or_append_segment(progress, record)
-
-            # Update overall status
-            if progress.is_complete:
-                progress.status = SimulationStatus.COMPLETED
-            else:
-                progress.status = SimulationStatus.RUNNING
-
-            save_progress(self._working_dir, progress)
-        LOGGER.info(
-            f"Progress updated: {progress.total_steps_completed}/"
-            f"{progress.total_steps_requested} steps "
-            f"({progress.fraction_complete():.1%})"
+        update_progress_completed(
+            self._working_dir,
+            self._segment_index,
+            total_steps,
+            num_samples,
+            duration_ns,
+            timestep_fs,
         )
 
     def _update_progress_interrupted(
@@ -564,54 +454,16 @@ class ContinuationManager:
         duration_ns: float,
         timestep_fs: float,
     ) -> None:
-        """Update progress file after segment interruption.
+        """Delegate to :func:`_progress_helpers.update_progress_interrupted`."""
+        from polyzymd.simulation._progress_helpers import update_progress_interrupted
 
-        Parameters
-        ----------
-        steps_done : int
-            Steps completed before interruption.
-        total_steps : int
-            Steps that were planned for this segment.
-        duration_ns : float
-            Planned simulation time of this segment in nanoseconds.
-        timestep_fs : float
-            Integration timestep in femtoseconds.
-        """
-        from polyzymd.simulation.progress import (
-            SegmentRecord,
-            SegmentStatus,
-            SimulationStatus,
-            _update_or_append_segment,
-            load_progress,
-            progress_lock,
-            save_progress,
-        )
-
-        with progress_lock(self._working_dir):
-            progress = load_progress(self._working_dir)
-            if progress is None:
-                LOGGER.warning("No progress file found — skipping progress update")
-                return
-
-            # Calculate actual duration completed
-            actual_duration_ns = (steps_done * timestep_fs) / 1e6
-
-            record = SegmentRecord(
-                index=self._segment_index,
-                steps_completed=steps_done,
-                steps_requested=total_steps,
-                samples_written=0,  # Interrupted — samples may be partial
-                status=SegmentStatus.INTERRUPTED,
-                duration_ns=actual_duration_ns,
-            )
-
-            _update_or_append_segment(progress, record)
-            progress.status = SimulationStatus.INTERRUPTED
-
-            save_progress(self._working_dir, progress)
-        LOGGER.info(
-            f"Progress updated (interrupted): {steps_done}/{total_steps} steps "
-            f"in segment {self._segment_index}"
+        update_progress_interrupted(
+            self._working_dir,
+            self._segment_index,
+            steps_done,
+            total_steps,
+            duration_ns,
+            timestep_fs,
         )
 
     def run_segment(
