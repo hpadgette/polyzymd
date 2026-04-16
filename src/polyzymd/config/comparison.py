@@ -406,35 +406,38 @@ class PlotSettings(BaseModel):
     color_palette: str = "tab10"
     theme: PlotTheme = Field(default_factory=PlotTheme)
 
-    def __init__(self, **data: Any):
-        """Initialize with global fields and plugin-discovered per-analysis settings.
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_plot_settings(cls, data: Any) -> Any:
+        """Split input mapping into global fields, per-analysis settings, and theme.
 
-        Theme resolution: the ``style`` field selects a preset (publication,
-        presentation, or minimal) and then any user-supplied ``theme:``
-        overrides are merged on top.  This allows ``style: presentation``
-        with ``theme: {dot_size: 40}`` to use the presentation preset but
-        override just the dot size.
+        Called before field-level validation.  Discovers plugin
+        ``PlotSettingsModel`` classes at runtime, validates unknown keys
+        eagerly (so users get a clear error instead of a silent
+        ``extra='allow'`` passthrough), resolves the ``theme`` field by
+        combining the ``style`` preset with any user-supplied overrides,
+        and returns a single flat mapping for Pydantic to finish.
 
-        Parameters
-        ----------
-        **data : Any
-            Plot settings from YAML.  Keys matching discovered analysis
-            types are parsed into their settings classes; global keys are
-            handled by Pydantic; unknown keys are logged and skipped.
+        This replaces an earlier ``__init__`` override that bypassed
+        Pydantic's managed initialization path and broke ``model_copy``
+        and revalidate-on-assignment semantics.
         """
+        if not isinstance(data, dict):
+            return data
+
         from polyzymd.analyses.discovery import list_analyses
 
         plugin_registry = list_analyses()
-        _plot_models: dict[str, type[BasePlotSettings]] = {}
+        plot_models: dict[str, type[BasePlotSettings]] = {}
         for analysis_name, analysis_cls in plugin_registry.items():
             if (
                 hasattr(analysis_cls, "PlotSettingsModel")
                 and analysis_cls.PlotSettingsModel is not None
             ):
-                _plot_models[analysis_name] = analysis_cls.PlotSettingsModel
+                plot_models[analysis_name] = analysis_cls.PlotSettingsModel
 
-        # Check for deprecated "triad" key and give helpful warning
-        if "triad" in data and "triad" not in _plot_models:
+        # Deprecated "triad" → "catalytic_triad" migration hint.
+        if "triad" in data and "triad" not in plot_models:
             import warnings
 
             warnings.warn(
@@ -443,16 +446,16 @@ class PlotSettings(BaseModel):
                 FutureWarning,
                 stacklevel=2,
             )
-            # Do NOT silently remap — raise the normal unknown-key error below
+            # Do NOT silently remap — raise the normal unknown-key error below.
 
         global_data: dict[str, Any] = {}
         per_analysis: dict[str, BasePlotSettings] = {}
 
         for key, value in data.items():
-            if key in PlotSettings._GLOBAL_FIELDS:
+            if key in cls._GLOBAL_FIELDS:
                 global_data[key] = value
-            elif key in _plot_models:
-                settings_class = _plot_models[key]
+            elif key in plot_models:
+                settings_class = plot_models[key]
                 if isinstance(value, dict):
                     per_analysis[key] = settings_class(**value)
                 elif isinstance(value, BasePlotSettings):
@@ -465,7 +468,7 @@ class PlotSettings(BaseModel):
             else:
                 raise ValueError(
                     f"Unknown plot settings key '{key}'. "
-                    f"Expected a global field ({sorted(PlotSettings._GLOBAL_FIELDS)}) "
+                    f"Expected a global field ({sorted(cls._GLOBAL_FIELDS)}) "
                     f"or a discovered analysis type with PlotSettingsModel."
                 )
 
@@ -473,23 +476,20 @@ class PlotSettings(BaseModel):
         style = global_data.get("style", "publication")
         theme_overrides = global_data.pop("theme", None)
 
-        _THEME_PRESETS = {
+        theme_presets = {
             "publication": PlotTheme.publication,
             "presentation": PlotTheme.presentation,
             "minimal": PlotTheme.minimal,
         }
-        preset_factory = _THEME_PRESETS.get(style, PlotTheme.publication)
+        preset_factory = theme_presets.get(style, PlotTheme.publication)
 
         if theme_overrides is None or (isinstance(theme_overrides, dict) and not theme_overrides):
-            # No user overrides — use preset as-is
             global_data["theme"] = preset_factory()
         elif isinstance(theme_overrides, dict):
-            # Merge user overrides on top of preset defaults
             preset = preset_factory()
             merged = {**preset.model_dump(), **theme_overrides}
             global_data["theme"] = PlotTheme(**merged)
         elif isinstance(theme_overrides, PlotTheme):
-            # Already a PlotTheme instance (programmatic usage)
             global_data["theme"] = theme_overrides
         else:
             raise TypeError(
@@ -497,7 +497,7 @@ class PlotSettings(BaseModel):
                 f"got {type(theme_overrides).__name__}"
             )
 
-        super().__init__(**global_data, **per_analysis)
+        return {**global_data, **per_analysis}
 
     def __getattr__(self, name: str) -> Any:
         """Fall back to default-constructed settings for discovered types.
