@@ -620,6 +620,15 @@ class Analysis(ABC):
 
             validate_config_hash(result.config_hash, sim_config)
 
+        if settings is None:
+            logger.warning(
+                "%s._check_cache called without settings= for %s; "
+                "settings-fingerprint validation is skipped. Plugins should pass "
+                "settings=ctx.settings so that cache identity is verified.",
+                self.name,
+                cache_path,
+            )
+
         if settings is not None:
             from polyzymd.analyses.shared.config_hash import (
                 extract_settings_fingerprint_from_path,
