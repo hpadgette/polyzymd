@@ -7,7 +7,6 @@ extraction for the default comparison pipeline, and plotting integration.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 from collections import defaultdict
@@ -39,7 +38,10 @@ from polyzymd.analyses.hydrogen_bonds._results import (
     UndirectedPairAggregate,
     UndirectedResiduePairResult,
 )
-from polyzymd.analyses.shared.config_hash import compute_config_hash
+from polyzymd.analyses.shared.config_hash import (
+    compute_config_hash,
+    settings_fingerprint,
+)
 from polyzymd.analyses.shared.loader import (
     TrajectoryLoader,
     parse_time_string,
@@ -75,6 +77,9 @@ def _default_summaries() -> list[HydrogenBondSummarySettings]:
 def _settings_hash(settings: HydrogenBondSettings) -> str:
     """Compute a short hash of analysis settings for cache keying.
 
+    Thin wrapper around :func:`settings_fingerprint` retained for backward
+    compatibility with existing imports and tests.
+
     Parameters
     ----------
     settings : HydrogenBondSettings
@@ -86,9 +91,7 @@ def _settings_hash(settings: HydrogenBondSettings) -> str:
         First 8 characters of the SHA-256 hash of serialized settings.
     """
 
-    settings_dict = settings.model_dump(mode="json")
-    settings_json = json.dumps(settings_dict, sort_keys=True)
-    return hashlib.sha256(settings_json.encode()).hexdigest()[:8]
+    return settings_fingerprint(settings)
 
 
 class HydrogenBondSummarySettings(BaseModel):
@@ -343,7 +346,6 @@ class HydrogenBondSettings(BaseModel):
 
 
 class HydrogenBondsAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # Hydrogen-bond Analysis
         #
@@ -426,7 +428,7 @@ class HydrogenBondsAnalysis(Analysis):
 
         config_hash = compute_config_hash(sim_config)
         settings_hash = _settings_hash(settings)
-        cache_name = f"hbonds_eq{ctx.equilibration}_{settings_hash}.json"
+        cache_name = f"hbonds_eq{ctx.equilibration}_s{settings_hash}.json"
         result_file = ctx.output_dir / cache_name
         cached = self._check_cache(
             HydrogenBondResult,

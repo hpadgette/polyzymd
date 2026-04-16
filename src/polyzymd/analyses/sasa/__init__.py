@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +22,10 @@ from polyzymd.analyses.base import (
 )
 from polyzymd.analyses.sasa._plot_settings import SASAPlotSettings
 from polyzymd.analyses.sasa._results import SASAAggregatedResult, SASAResult
-from polyzymd.analyses.shared.config_hash import compute_config_hash
+from polyzymd.analyses.shared.config_hash import (
+    compute_config_hash,
+    settings_fingerprint,
+)
 from polyzymd.analyses.shared.multi_run_comparison import (
     apply_fdr_correction,
     build_condition_pairs,
@@ -142,7 +144,6 @@ class SASASettings(BaseModel):
 
 
 class SASAAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # SASA (Solvent Accessible Surface Area) Analysis
         #
@@ -192,7 +193,7 @@ class SASAAnalysis(Analysis):
         eq_value, eq_unit = parse_time_string(ctx.equilibration)
         eq_str = f"eq{eq_value:g}{eq_unit}"
         settings_token = self._settings_cache_token(settings)
-        result_file = ctx.output_dir / f"sasa_{eq_str}_{settings_token}.json"
+        result_file = ctx.output_dir / f"sasa_{eq_str}_s{settings_token}.json"
 
         cached = self._check_cache(
             SASAResult,
@@ -736,9 +737,12 @@ class SASAAnalysis(Analysis):
 
     @staticmethod
     def _settings_cache_token(settings: SASASettings) -> str:
-        """Build a stable token for SASA settings-based cache invalidation."""
-        payload = json.dumps(settings.model_dump(mode="json"), sort_keys=True)
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+        """Build a stable token for SASA settings-based cache invalidation.
+
+        Thin wrapper around :func:`settings_fingerprint` retained for backward
+        compatibility with existing imports and tests.
+        """
+        return settings_fingerprint(settings)
 
     @staticmethod
     def _compare_run(

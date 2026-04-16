@@ -263,7 +263,7 @@ def test_settings_hash_stable_and_cache_name_stable() -> None:
     hash_a = _settings_hash(settings_a)
     hash_b = _settings_hash(settings_b)
     assert hash_a == hash_b
-    assert f"hbonds_eq0ns_{hash_a}.json" == f"hbonds_eq0ns_{hash_b}.json"
+    assert f"hbonds_eq0ns_s{hash_a}.json" == f"hbonds_eq0ns_s{hash_b}.json"
 
 
 def test_angle_cutoff_validation() -> None:
