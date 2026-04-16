@@ -21,13 +21,36 @@ import os
 import shutil
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterator
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def _cwd(path: "str | Path") -> "Iterator[None]":
+    """Temporarily change the working directory.
+
+    Restores the previous working directory on exit, even if the wrapped
+    block raises. Used to localize Packmol's requirement that input paths
+    resolve relative to the current directory.
+
+    Parameters
+    ----------
+    path : str or Path
+        Directory to ``chdir`` into for the duration of the ``with`` block.
+    """
+    previous = Path.cwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
+
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -243,9 +266,7 @@ def run_packmol(
     logger.debug("Running Packmol in %s", working_directory)
     logger.debug("Input file:\n%s", input_text)
 
-    original_cwd = Path.cwd()
-    try:
-        os.chdir(working_directory)
+    with _cwd(working_directory):
         with input_path.open() as fh:
             result = subprocess.run(
                 packmol_binary,
@@ -253,8 +274,6 @@ def run_packmol(
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
             )
-    finally:
-        os.chdir(original_cwd)
 
     stdout = result.stdout.decode("utf-8", errors="replace")
 
@@ -455,10 +474,7 @@ def pack_polymers(
     # since it doesn't need shell constraints.)
     _use_pbc = False
 
-    original_cwd = Path.cwd()
-    try:
-        os.chdir(working_directory)
-
+    with _cwd(working_directory):
         # write PDB files
         solute_pdb = _create_solute_pdb(centered_solute, box_vectors)
         molecule_pdbs = _create_molecule_pdbs(molecules)
@@ -483,9 +499,6 @@ def pack_polymers(
         )
 
         positions = _load_positions(str(output_path.name))
-
-    finally:
-        os.chdir(original_cwd)
 
     # --- assemble output topology ---
     # Use the *centered* solute so that protein coordinates match the
@@ -598,10 +611,7 @@ def solvate_with_packmol(
     # detect whether PBC is usable (rectangular box + packmol >= 20.15.0)
     _use_pbc = _check_pbc_available(box_vectors)
 
-    original_cwd = Path.cwd()
-    try:
-        os.chdir(working_directory)
-
+    with _cwd(working_directory):
         # write PDB files
         solute_pdb = _create_solute_pdb(centered_solute, box_vectors)
         molecule_pdbs = _create_molecule_pdbs(molecules)
@@ -637,9 +647,6 @@ def solvate_with_packmol(
         )
 
         positions = _load_positions(str(output_path.name))
-
-    finally:
-        os.chdir(original_cwd)
 
     # --- assemble output topology ---
     added_molecules = []
