@@ -51,6 +51,7 @@ dependencies = [
     "pyyaml>=6.0",
     "click>=8.0.0",
     "click-option-group>=0.5.0",
+    "jinja2>=3.0.0",  # YAML scaffold template rendering
     
     # Utilities (these install cleanly via pip)
     "numpy>=1.21.0,<2.0.0",  # Pin to 1.x for OpenMM compatibility

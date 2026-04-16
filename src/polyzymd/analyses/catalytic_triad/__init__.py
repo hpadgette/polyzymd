@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from textwrap import dedent
 from typing import Any, ClassVar, Sequence
 
 import numpy as np
@@ -121,6 +122,32 @@ class CatalyticTriadSettings(BaseModel):
 
 
 class CatalyticTriadAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # Catalytic Triad / Active Site Distances
+        #
+        # IMPORTANT: Always use "protein and resid X" for protein residues!
+        # Residue numbers restart per chain. Without "protein and", your selection
+        # may match atoms from polymer or water chains, causing incorrect distances.
+        #
+        # catalytic_triad:
+        #   name: "enzyme_catalytic_triad"
+        #   threshold: 3.5  # Angstroms (H-bond cutoff)
+        #   pairs:
+        #     - label: "Asp-His"
+        #       selection_a: "midpoint(protein and resid 133 and name OD1 OD2)"
+        #       selection_b: "protein and resid 156 and name ND1"
+        #     - label: "His-Ser"
+        #       selection_a: "protein and resid 156 and name NE2"
+        #       selection_b: "protein and resid 77 and name OG"
+        """)
+    example_plot_yaml: ClassVar[str | None] = dedent("""\
+        # catalytic_triad:
+        #   generate_kde_panel: true     # multi-row KDE panel
+        #   generate_bars: true          # threshold bar chart
+        #   generate_2d_kde: false       # 2D joint KDE (specialized)
+        #   kde_xlim: [0, 7]             # x-axis range for KDE panel (Angstroms)
+        """)
     """Catalytic triad analysis: active-site geometry from MD trajectories.
 
     Computes per-pair distances (delegated to ``DistanceCalculator``) and

@@ -28,6 +28,7 @@ import logging
 import math
 from datetime import datetime
 from pathlib import Path
+from textwrap import dedent
 from typing import TYPE_CHECKING, Any, ClassVar, Sequence
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -155,6 +156,25 @@ class BFESettings(BaseModel):
 
 
 class BindingFreeEnergyAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # EXPERIMENTAL: Binding Free Energy Analysis (delta-G_sel via Boltzmann inversion)
+        # Requires contacts analysis with compute_binding_preference: true to be run first.
+        # Converts binding preference probabilities into delta-G_sel = -k_B*T*ln(contact_share / expected_share).
+        # Definitions and interpretation may change after the presentation release.
+        # Run: polyzymd compare binding-free-energy
+        #
+        # binding_free_energy:
+        #   units: kT                    # energy units: kT (default), kcal/mol, or kJ/mol
+        #   surface_exposure_threshold: 0.2  # minimum relative SASA to be considered surface-exposed
+        #   # protein_partitions: null   # optional: restrict to user-defined AA partitions
+        """)
+    example_plot_yaml: ClassVar[str | None] = dedent("""\
+        # binding_free_energy:
+        #   generate_heatmap: true       # delta-G_sel heatmap (AA groups x conditions)
+        #   generate_bars: true          # delta-G_sel grouped bar chart
+        #   colormap: "RdBu_r"           # diverging colormap for heatmap
+        """)
     """Binding free energy (selectivity ΔG) analysis plugin.
 
     Converts binding preference enrichment data into physically meaningful

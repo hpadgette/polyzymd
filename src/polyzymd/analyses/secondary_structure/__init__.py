@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from textwrap import dedent
 from typing import Any, ClassVar, Sequence
 
 import numpy as np
@@ -74,6 +75,23 @@ class SecondaryStructureSettings(BaseModel):
 
 
 class SecondaryStructureAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # Secondary Structure (DSSP) Analysis
+        # Per-residue and per-frame secondary structure via mdtraj DSSP.
+        # Produces timeline heatmaps, content bar charts, and persistence profiles.
+        #
+        # secondary_structure:
+        #   chain_id: "A"              # chain letter for the protein to analyze
+        """)
+    example_plot_yaml: ClassVar[str | None] = dedent("""\
+        # secondary_structure:
+        #   generate_timeline: true      # per-condition residue x time SS heatmap
+        #   generate_content_bars: true  # helix/strand/coil fraction bars
+        #   generate_individual_bars: true  # one bar chart per SS type
+        #   generate_diff_heatmap: true  # delta(helix persistence) vs control
+        #   diff_colormap: "RdBu_r"     # diverging colormap for diff heatmap
+        """)
     """Secondary structure analysis: DSSP from MD trajectories.
 
     Performs the complete secondary structure workflow inline:

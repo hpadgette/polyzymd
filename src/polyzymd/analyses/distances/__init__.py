@@ -30,6 +30,7 @@ import logging
 import re
 from datetime import datetime
 from pathlib import Path
+from textwrap import dedent
 from typing import TYPE_CHECKING, Any, ClassVar, Sequence
 
 import numpy as np
@@ -809,6 +810,40 @@ class DistanceCalculator:
 
 
 class DistancesAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # Distance Analysis (general inter-atomic distances)
+        #
+        # IMPORTANT: Always use "protein and resid X" for protein residues!
+        # See warning above in catalytic_triad section.
+        #
+        # Each pair can have its own threshold and display labels for above/below
+        # states.  If threshold is omitted, the global threshold (default 3.5 A)
+        # is used.  If below_label / above_label are omitted, defaults are
+        # "Below {{threshold}}A" / "Above {{threshold}}A".
+        #
+        # distances:
+        #   threshold: 3.5                         # global default threshold
+        #   pairs:
+        #     - label: "Ser77-Substrate"
+        #       selection_a: "protein and resid 77 and name OG"
+        #       selection_b: "resname RBY and name C1"
+        #       threshold: 3.5                     # per-pair override (optional)
+        #       below_label: "Bound"               # d <= threshold
+        #       above_label: "Unbound"             # d > threshold
+        #     - label: "Lid Domain"
+        #       selection_a: "com(resid 141:148 and chainID A)"
+        #       selection_b: "com(resid 281:289 and chainID A)"
+        #       threshold: 15.0
+        #       below_label: "Closed"
+        #       above_label: "Open"
+        """)
+    example_plot_yaml: ClassVar[str | None] = dedent("""\
+        # distances:
+        #   show_threshold: true         # threshold line on distributions
+        #   use_kde: true                # KDE vs histogram
+        #   generate_state_bars: true    # per-pair above/below threshold bars
+        """)
     """Distances analysis: inter-atomic distances from MD trajectories.
 
     This plugin performs full distance computation inline (no delegation

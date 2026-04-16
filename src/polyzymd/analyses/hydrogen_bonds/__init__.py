@@ -12,6 +12,7 @@ import json
 import logging
 from collections import defaultdict
 from pathlib import Path
+from textwrap import dedent
 from typing import Any, ClassVar, Sequence
 
 import numpy as np
@@ -342,6 +343,32 @@ class HydrogenBondSettings(BaseModel):
 
 
 class HydrogenBondsAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # Hydrogen-bond Analysis
+        #
+        # hydrogen_bonds:
+        #   distance_cutoff: 3.0
+        #   angle_cutoff: 150
+        #   groups:
+        #     protein_all: "protein"
+        #     substrate: "resname LIG"     # adjust to your ligand
+        #     polymer_all: "chainid C"
+        #   summaries:
+        #     protein_polymer:
+        #       between: [protein_all, polymer_all]
+        #     protein_substrate:
+        #       between: [protein_all, substrate]
+        #     protein_internal:
+        #       within: protein_all
+        #     polymer_internal:
+        #       within: polymer_all
+        #   composition:
+        #     partitions:
+        #       protein: "protein"
+        #       substrate: "resname LIG"
+        #       polymer: "chainid C"
+        """)
     """Hydrogen-bond analysis plugin.
 
     Notes

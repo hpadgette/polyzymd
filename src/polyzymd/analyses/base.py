@@ -918,6 +918,17 @@ class Analysis(ABC):
     slurm_resource_hint: ClassVar[SlurmResourceHint | None] = None
     settings_path_fields: ClassVar[tuple[str, ...]] = ()
 
+    # --- Scaffold YAML snippets (used by generate_comparison_template) ---
+    # Plugin-provided YAML examples for the ``polyzymd new-project`` scaffold.
+    # ``example_yaml`` renders inside ``plugins:`` (analysis settings).
+    # ``example_plot_yaml`` renders inside ``plot_settings:`` (per-plugin
+    # visualization controls). Both should be comment blocks (leading ``#``)
+    # so the rendered scaffold is valid YAML with all plugins disabled by
+    # default except the handful the user has been guided to enable.
+    # Set to None to skip rendering for a given plugin.
+    example_yaml: ClassVar[str | None] = None
+    example_plot_yaml: ClassVar[str | None] = None
+
     # === Lifecycle methods ===
 
     def compute_replicate(

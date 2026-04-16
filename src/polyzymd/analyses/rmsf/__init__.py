@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from textwrap import dedent
 from typing import TYPE_CHECKING, Any, ClassVar, Sequence
 
 import numpy as np
@@ -118,6 +119,22 @@ class RMSFSettings(BaseModel):
 
 
 class RMSFAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # RMSF Analysis
+        rmsf:
+          selection: "protein and name CA"
+          reference_mode: "centroid"  # centroid, average, or frame
+          # reference_frame: 500      # Required if reference_mode is "frame"
+          # reference_file: "structures/enzyme.pdb"  # Crystal/input PDB for SS annotation bar
+        """)
+    example_plot_yaml: ClassVar[str | None] = dedent("""\
+        # rmsf:
+        #   show_error: true             # show SEM fill_between bands
+        #   highlight_residues: []       # residue IDs for vertical reference lines
+        #   figsize_profile: [14, 4]     # per-residue profile figure size
+        #   figsize_comparison: [8, 6]   # bar comparison figure size
+        """)
     """RMSF analysis: per-residue flexibility from MD trajectories.
 
     Performs the complete RMSF workflow inline:

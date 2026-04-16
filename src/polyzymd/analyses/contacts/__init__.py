@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from pathlib import Path
+from textwrap import dedent
 from typing import TYPE_CHECKING, Any, ClassVar, Sequence
 
 import numpy as np
@@ -609,6 +610,57 @@ class ContactsSettings(BaseModel):
 
 
 class ContactsAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # Polymer-Protein Contact Analysis
+        # contacts:
+        #   polymer_selection: "chainID C"
+        #   protein_selection: "protein"
+        #   cutoff: 4.5
+        #   grouping: "aa_class"  # aa_class, secondary_structure, or none
+        #   compute_residence_times: true
+        #
+        #   # EXPERIMENTAL: Binding Preference Analysis (enrichment by residue group)
+        #   # --------------------------------------------------------
+        #   # Computes which residue types (aromatic, polar, etc.) are preferentially
+        #   # contacted by the polymer, normalized by surface exposure.
+        #   # Definitions and interpretation may change after the presentation release.
+        #   #
+        #   # IMPORTANT: Place your enzyme PDB in the structures/ directory!
+        #   # The path is relative to this comparison.yaml file.
+        #   #
+        #   # compute_binding_preference: true
+        #   # surface_exposure_threshold: 0.2  # 20% relative SASA = surface exposed
+        #   # enzyme_pdb_for_sasa: "structures/enzyme.pdb"
+        #   # include_default_aa_groups: true  # aromatic, polar, nonpolar, charged
+        #   #
+        #   # Custom protein groups (residue IDs from your enzyme):
+        #   # protein_groups:
+        #   #   catalytic_triad: [77, 133, 156]
+        #   #   lid_helix_5: [141, 142, 143, 144, 145]
+        #   #   lid_helix_10: [281, 282, 283, 284, 285]
+        #   #
+        #   # User-defined partitions for system coverage plots
+        #   # -------------------------------------------------
+        #   # Groups within a partition MUST be mutually exclusive (no overlapping
+        #   # residues). A "rest_of_protein" element is automatically added if the
+        #   # groups do not cover all surface-exposed residues. One plot is generated
+        #   # per partition.
+        #   #
+        #   # protein_partitions:
+        #   #   lid_helices:          # partition name (becomes plot title)
+        #   #     - lid_helix_5       # must be defined in protein_groups above
+        #   #     - lid_helix_10
+        """)
+    example_plot_yaml: ClassVar[str | None] = dedent("""\
+        # contacts:
+        #   generate_enrichment_heatmap: true
+        #   generate_enrichment_bars: true
+        #   generate_system_coverage_heatmap: true
+        #   generate_system_coverage_bars: true
+        #   generate_contact_fraction_profile: true
+        #   generate_residence_time_profile: true
+        """)
     """Contacts analysis: polymer-protein contacts from MD trajectories.
 
     This plugin uses :class:`ParallelContactAnalyzer` (defined in this

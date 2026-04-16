@@ -49,6 +49,7 @@ import logging
 import math
 from datetime import datetime
 from pathlib import Path
+from textwrap import dedent
 from typing import TYPE_CHECKING, Any, ClassVar, Sequence
 
 import numpy as np
@@ -148,6 +149,29 @@ class PolymerAffinitySettings(BaseModel):
 
 
 class PolymerAffinityAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # EXPERIMENTAL: Polymer Affinity Score (composite selectivity metric)
+        # Requires contacts analysis with compute_binding_preference: true.
+        # Computes S = sum(N_pg * delta-G_sel_pg) for each polymer composition.
+        # Definitions and interpretation may change after the presentation release.
+        # Run: polyzymd compare polymer-affinity
+        #
+        # polymer_affinity:
+        #   surface_exposure_threshold: 0.2
+        #   enzyme_pdb_for_sasa: "structures/enzyme.pdb"
+        #   include_default_aa_groups: true
+        #   # protein_groups:            # same format as contacts.protein_groups
+        #   #   catalytic_triad: [77, 133, 156]
+        #   # protein_partitions:        # same format as contacts.protein_partitions
+        #   #   lid_helices:
+        #   #     - lid_helix_5
+        """)
+    example_plot_yaml: ClassVar[str | None] = dedent("""\
+        # polymer_affinity:
+        #   generate_stacked_bars: true  # total score by condition
+        #   generate_group_bars: true    # per-group contributions
+        """)
     """Polymer affinity score analysis plugin.
 
     Computes a composite interaction score for each (polymer_type,

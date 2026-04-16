@@ -7,6 +7,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from textwrap import dedent
 from typing import TYPE_CHECKING, Any, ClassVar, Sequence, cast
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -141,6 +142,20 @@ class SASASettings(BaseModel):
 
 
 class SASAAnalysis(Analysis):
+
+    example_yaml: ClassVar[str | None] = dedent("""\
+        # SASA (Solvent Accessible Surface Area) Analysis
+        #
+        # sasa:
+        #   runs:
+        #     - label: "protein_total"
+        #       target_selection: "protein"
+        #       context_selection: "protein"  # optional, defaults to target_selection
+        #       stride: 1
+        #   probe_radius_nm: 0.14
+        #   n_sphere_points: 960
+        #   chunk_size: 100
+        """)
     """SASA analysis plugin using a multi-run comparison model."""
 
     name: ClassVar[str] = "sasa"

@@ -1,0 +1,101 @@
+# PolyzyMD Comparison Configuration
+# Compare analyses across simulation conditions (e.g., polymer, temperature).
+# Docs: https://polyzymd.readthedocs.io/en/latest/
+
+name: "{{ name }}"
+description: "Comparison of simulation conditions"
+
+# Control condition for relative comparisons.
+# Must match one of the 'label' values in 'conditions' below, or null if none.
+control: null
+
+# ============================================================================
+# Conditions
+# ============================================================================
+# Each condition points to a simulation's config.yaml file.
+conditions:
+  - label: "Condition A"
+    config: "../path/to/condition_a/config.yaml"
+    replicates: [1, 2, 3]
+
+  - label: "Condition B"
+    config: "../path/to/condition_b/config.yaml"
+    replicates: [1, 2, 3]
+
+# ============================================================================
+# Defaults
+# ============================================================================
+defaults:
+  equilibration_time: "{{ eq_time }}"
+
+# ============================================================================
+# Plugins (unified analysis settings)
+# ============================================================================
+# Define which analyses to run. Presence of a section enables that analysis.
+
+plugins:
+{%- for block in plugin_examples %}
+{{ block | indent(2, True) }}
+{%- endfor %}
+
+# ============================================================================
+# Plot Settings (HOW to visualize - figure customization)
+# ============================================================================
+# Controls plot generation for all analyses. Per-analysis sections override
+# defaults. Run `polyzymd compare plot` to generate all configured plots.
+
+plot_settings:
+  output_dir: "figures/"         # relative to this file
+  format: "png"                  # png, pdf, or svg
+  dpi: 300                       # resolution for raster formats
+  style: "publication"           # publication, presentation, or minimal
+  color_palette: "tab10"         # seaborn/matplotlib color palette
+
+  # ── Visual theme (all fields optional — defaults come from style preset) ──
+  # Uncomment individual lines to override the preset values.
+  # theme:
+  #   # Font sizes by semantic role
+  #   title_fontsize: 13           # axes titles
+  #   suptitle_fontsize: 14        # figure suptitles
+  #   label_fontsize: 11           # axis labels (xlabel/ylabel)
+  #   tick_fontsize: 9             # tick labels
+  #   legend_fontsize: 9           # legend entries
+  #   annotation_fontsize: 9       # heatmap cell annotations
+  #   small_fontsize: 8            # secondary annotations (SEM labels)
+  #   tiny_fontsize: 7             # fine-grained annotations (residue IDs)
+  #
+  #   # Bar chart defaults
+  #   bar_alpha: 0.85              # bar fill opacity
+  #   bar_edgecolor: "black"       # bar edge colour
+  #   bar_linewidth: 0.5           # bar edge line width
+  #   bar_capsize: 4               # error bar cap size (points)
+  #
+  #   # Replicate dot overlay
+  #   dot_size: 18                 # scatter marker size (s=)
+  #   dot_alpha: 0.7               # dot opacity
+  #   dot_color: "black"           # dot colour
+  #
+  #   # Line defaults
+  #   line_alpha: 0.8              # line plot opacity
+  #   fill_alpha: 0.25             # fill_between band opacity
+  #   reference_line_color: "black"   # reference/threshold line colour
+  #   reference_line_style: "--"      # reference line style
+  #   reference_line_width: 1.5       # reference line width
+  #   highlight_line_alpha: 0.5       # vertical highlight line opacity
+  #
+  #   # Axes chrome
+  #   hide_top_spine: true         # hide top axis spine
+  #   hide_right_spine: true       # hide right axis spine
+  #
+  #   # Title style
+  #   title_fontweight: "bold"     # title font weight
+  #
+  #   # Legend placement
+  #   legend_loc: "center left"           # matplotlib legend loc string
+  #   legend_bbox: [1.02, 0.5]            # bbox_to_anchor (outside right)
+
+  # Per-analysis plot customization (uncomment sections as needed):
+{%- for block in plot_examples %}
+
+{{ block | indent(2, True) }}
+{%- endfor %}

@@ -830,19 +830,15 @@ class ComparisonConfig(BaseModel):
 def generate_comparison_template(name: str, eq_time: str = "10ns") -> str:
     """Generate a template comparison.yaml file.
 
-    The ~311-line YAML body lives in
-    ``polyzymd/templates/assets/comparison_template.yaml.tmpl`` and is
-    loaded via :mod:`importlib.resources`.  This keeps the scaffold text
-    out of Python source (where syntax highlighting, YAML linting, and
-    diffing all degrade) and lets project maintainers edit the template
-    without touching a ``.py`` file.
+    The YAML scaffold is rendered from a Jinja2 template at
+    ``polyzymd/templates/assets/comparison_template.yaml.j2`` with per-plugin
+    YAML snippets contributed by each discovered :class:`Analysis` subclass
+    via the ``example_yaml`` and ``example_plot_yaml`` class variables.
 
-    Substitution uses :class:`string.Template` (``$name`` / ``$eq_time``)
-    rather than Jinja2 to avoid adding a runtime dependency for
-    scaffolding.  When per-plugin ``example_yaml`` snippets are wired in
-    (deferred follow-up to Pass 2 finding M2), the template will switch
-    to Jinja2 with a ``{% for plugin in plugins %}`` loop and a declared
-    dependency on ``jinja2``.
+    This follows the Open-Closed Principle: adding a new analysis plugin
+    automatically extends the scaffold (as long as the plugin sets
+    ``example_yaml``); no edits to the template file or this function are
+    required.
 
     Parameters
     ----------
@@ -858,12 +854,48 @@ def generate_comparison_template(name: str, eq_time: str = "10ns") -> str:
         header prepended.
     """
     from importlib import resources
-    from string import Template
+
+    import jinja2
+
+    from polyzymd.analyses.discovery import list_analyses
 
     template_text = (
         resources.files("polyzymd.templates.assets")
-        .joinpath("comparison_template.yaml.tmpl")
+        .joinpath("comparison_template.yaml.j2")
         .read_text(encoding="utf-8")
     )
-    rendered = Template(template_text).substitute(name=name, eq_time=eq_time)
+
+    # Collect per-plugin scaffold snippets from discovered Analysis subclasses.
+    # Ordering: deterministic alphabetical for reproducible output. RMSF is
+    # surfaced first because it is the canonical "enabled by default"
+    # example in the scaffold.
+    plugins = list_analyses()
+    ordered_names = sorted(plugins.keys())
+    if "rmsf" in ordered_names:
+        ordered_names.remove("rmsf")
+        ordered_names.insert(0, "rmsf")
+
+    plugin_examples: list[str] = []
+    plot_examples: list[str] = []
+    for plugin_name in ordered_names:
+        cls = plugins[plugin_name]
+        ex = getattr(cls, "example_yaml", None)
+        if ex:
+            plugin_examples.append(ex.rstrip() + "\n")
+        ex_plot = getattr(cls, "example_plot_yaml", None)
+        if ex_plot:
+            plot_examples.append(ex_plot.rstrip() + "\n")
+
+    env = jinja2.Environment(
+        loader=jinja2.BaseLoader(),
+        keep_trailing_newline=True,
+        trim_blocks=False,
+        lstrip_blocks=False,
+    )
+    rendered = env.from_string(template_text).render(
+        name=name,
+        eq_time=eq_time,
+        plugin_examples=plugin_examples,
+        plot_examples=plot_examples,
+    )
     return prepend_file_header(rendered)
