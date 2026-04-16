@@ -37,6 +37,7 @@ from pydantic import ValidationError
 
 from polyzymd.cli.colors import colored_echo
 from polyzymd.config.schema import GromacsEngineConfig
+from polyzymd.utils.naming import generate_system_prefix as _generate_system_prefix
 
 LOGGER = logging.getLogger("polyzymd")
 
@@ -62,13 +63,6 @@ def _echo_branding() -> None:
     from polyzymd.cli.main import _echo_branding as impl
 
     impl()
-
-
-def _generate_system_prefix(sim_config: object) -> str:
-    """Lazy re-export of :func:`polyzymd.cli.main._generate_system_prefix`."""
-    from polyzymd.cli.main import _generate_system_prefix as impl
-
-    return impl(sim_config)
 
 
 # =============================================================================

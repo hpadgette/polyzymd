@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from polyzymd.cli.colors import colored_echo, echo_logo, setup_colored_logging
 from polyzymd.core.branding import prepend_file_header
+from polyzymd.utils.naming import generate_system_prefix as _generate_system_prefix
 
 # NOTE: Global logging configuration (``logging.basicConfig``) and OpenFF
 # log suppression are intentionally *not* applied at module import.  Performing
@@ -177,38 +178,6 @@ def _resolve_engine_name(sim_config: object, override: str | None = None) -> str
     if isinstance(engine_type, str):
         return engine_type.lower()
     return "openmm"
-
-
-def _generate_system_prefix(sim_config: object) -> str:
-    """Generate a system filename prefix from simulation config.
-
-    Replicates ``GromacsExporter._generate_prefix`` so CLI checks use the
-    same naming convention as build and submit workflows.
-
-    Parameters
-    ----------
-    sim_config : object
-        Simulation configuration object.
-
-    Returns
-    -------
-    str
-        System prefix (e.g. ``"CALB_SBMA-EGMA"``).
-    """
-    parts: list[str] = []
-
-    enzyme = getattr(sim_config, "enzyme", None)
-    enzyme_name = getattr(enzyme, "name", None)
-    if isinstance(enzyme_name, str) and enzyme_name:
-        parts.append(enzyme_name)
-
-    polymers = getattr(sim_config, "polymers", None)
-    polymers_enabled = getattr(polymers, "enabled", False)
-    polymer_prefix = getattr(polymers, "type_prefix", None)
-    if isinstance(polymers_enabled, bool) and polymers_enabled and isinstance(polymer_prefix, str):
-        parts.append(polymer_prefix)
-
-    return "_".join(parts) if parts else "system"
 
 
 @click.group()
