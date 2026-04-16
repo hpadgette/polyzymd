@@ -409,8 +409,8 @@ class CatalyticTriadAnalysis(Analysis):
         """
         from polyzymd.analyses._results_base import get_polyzymd_version
         from polyzymd.analyses.catalytic_triad._results import TriadAggregatedResult
-        from polyzymd.analyses.distances._results import DistancePairAggregatedResult
         from polyzymd.analyses.shared.aggregation import aggregate_distance_pair_stats
+        from polyzymd.analyses.shared.distance_pair_result import DistancePairAggregatedResult
         from polyzymd.analyses.shared.statistics import compute_sem
 
         settings = ctx.settings

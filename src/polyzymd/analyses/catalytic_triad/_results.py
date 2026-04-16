@@ -19,7 +19,7 @@ from polyzymd.analyses._results_base import (
     AggregatedResultMixin,
     BaseAnalysisResult,
 )
-from polyzymd.analyses.distances._results import (
+from polyzymd.analyses.shared.distance_pair_result import (
     DistancePairAggregatedResult,
     DistancePairResult,
 )
