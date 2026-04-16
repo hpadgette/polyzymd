@@ -466,7 +466,8 @@ class TestComputeReplicate:
         # Check that result JSON was written
         json_files = list(output_dir.glob("*.json"))
         assert len(json_files) == 1
-        assert "triad_LipA_triad_eq10ns.json" in json_files[0].name
+        name = json_files[0].name
+        assert name.startswith("triad_LipA_triad_eq10ns_s") and name.endswith(".json")
 
 
 # ============================================================================
@@ -522,7 +523,8 @@ class TestAggregate:
 
         json_files = list(agg_dir.glob("*.json"))
         assert len(json_files) == 1
-        assert "triad_LipA_triad_reps1-2_eq10ns.json" in json_files[0].name
+        name = json_files[0].name
+        assert name.startswith("triad_LipA_triad_reps1-2_eq10ns_s") and name.endswith(".json")
 
     def test_aggregate_preserves_per_replicate_contact(
         self, triad_analysis, condition, tmp_path, default_settings

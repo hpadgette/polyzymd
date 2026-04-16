@@ -36,7 +36,7 @@ from polyzymd.analyses.shared.autocorrelation import (
     get_independent_indices,
 )
 from polyzymd.analyses.shared.centroid import ReferenceMode
-from polyzymd.analyses.shared.config_hash import compute_config_hash
+from polyzymd.analyses.shared.config_hash import compute_config_hash, settings_cache_suffix
 from polyzymd.analyses.shared.diagnostics import (
     get_selection_diagnostics,
     validate_equilibration_time,
@@ -119,7 +119,6 @@ class RMSFSettings(BaseModel):
 
 
 class RMSFAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # RMSF Analysis
         rmsf:
@@ -229,7 +228,7 @@ class RMSFAnalysis(Analysis):
         # Determine output path and check cache
         output_dir = ctx.output_dir
         eq_str = f"eq{eq_value:g}{eq_unit}"
-        result_filename = f"rmsf_{eq_str}.json"
+        result_filename = f"rmsf_{eq_str}{settings_cache_suffix(ctx.settings)}.json"
         result_file = output_dir / result_filename
 
         cached = self._check_cache(
@@ -470,7 +469,7 @@ class RMSFAnalysis(Analysis):
 
         target_path = ctx.result_path
         if target_path is None:
-            filename = self._make_aggregated_filename(ctx.replicates, results[0])
+            filename = self._make_aggregated_filename(ctx.replicates, results[0], ctx.settings)
             target_path = ctx.output_dir / filename
         self.save_result(agg_result, target_path)
         logger.info(f"Saved aggregated RMSF to {target_path}")
@@ -569,11 +568,13 @@ class RMSFAnalysis(Analysis):
     def _make_aggregated_filename(
         replicates: tuple[int, ...] | Sequence[int],
         first_result: Any,
+        settings: BaseModel | None = None,
     ) -> str:
         """Backward-compatible filename helper retained for tests."""
         eq_str = f"eq{first_result.equilibration_time:g}{first_result.equilibration_unit}"
         rep_str = Analysis._format_replicate_range(replicates)
-        return f"rmsf_{rep_str}_{eq_str}.json"
+        suffix = settings_cache_suffix(settings) if settings is not None else ""
+        return f"rmsf_{rep_str}_{eq_str}{suffix}.json"
 
 
 # ---------------------------------------------------------------------------

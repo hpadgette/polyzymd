@@ -157,9 +157,12 @@ class RgAnalysis(Analysis):
         Returns
         -------
         str
-            First 8 hex characters from shared settings fingerprinting.
+            ``s`` prefix followed by the 8 hex character settings fingerprint.
+            The ``s`` prefix matches
+            :data:`~polyzymd.analyses.shared.config_hash.SETTINGS_FINGERPRINT_PATTERN`
+            so cached filenames are picked up by cache-fingerprint validation.
         """
-        return settings_fingerprint(settings)
+        return f"s{settings_fingerprint(settings)}"
 
     def compute_replicate(self, ctx: ReplicateContext, replicate: int) -> Any:
         """Compute Rg for all configured runs for a single replicate.

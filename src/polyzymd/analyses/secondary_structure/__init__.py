@@ -39,7 +39,7 @@ from polyzymd.analyses.secondary_structure._results import (
     SecondaryStructureAggregatedResult,
     SecondaryStructureResult,
 )
-from polyzymd.analyses.shared.config_hash import compute_config_hash
+from polyzymd.analyses.shared.config_hash import compute_config_hash, settings_cache_suffix
 from polyzymd.analyses.shared.loader import TrajectoryLoader, convert_time, parse_time_string
 
 logger = logging.getLogger("polyzymd.analyses.secondary_structure")
@@ -75,7 +75,6 @@ class SecondaryStructureSettings(BaseModel):
 
 
 class SecondaryStructureAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # Secondary Structure (DSSP) Analysis
         # Per-residue and per-frame secondary structure via mdtraj DSSP.
@@ -170,7 +169,7 @@ class SecondaryStructureAnalysis(Analysis):
         # Determine output path and check cache
         output_dir = ctx.output_dir
         eq_str = f"eq{eq_value:g}{eq_unit}"
-        result_prefix = f"secondary_structure_{eq_str}"
+        result_prefix = f"secondary_structure_{eq_str}{settings_cache_suffix(ctx.settings)}"
         result_file = output_dir / f"{result_prefix}.json"
 
         cached = self._check_cache(
@@ -400,7 +399,7 @@ class SecondaryStructureAnalysis(Analysis):
 
         target_path = ctx.result_path
         if target_path is None:
-            filename = self._make_aggregated_filename(ctx.replicates, first)
+            filename = self._make_aggregated_filename(ctx.replicates, first, ctx.settings)
             target_path = ctx.output_dir / filename
         self.save_result(agg_result, target_path)
         logger.info(f"Saved aggregated SS result to {target_path}")
@@ -516,11 +515,13 @@ class SecondaryStructureAnalysis(Analysis):
     def _make_aggregated_filename(
         replicates: tuple[int, ...] | Sequence[int],
         first_result: Any,
+        settings: BaseModel | None = None,
     ) -> str:
         """Backward-compatible filename helper retained for tests."""
         eq_str = f"eq{first_result.equilibration_time:g}{first_result.equilibration_unit}"
         rep_str = Analysis._format_replicate_range(replicates)
-        return f"secondary_structure_{rep_str}_{eq_str}.json"
+        suffix = settings_cache_suffix(settings) if settings is not None else ""
+        return f"secondary_structure_{rep_str}_{eq_str}{suffix}.json"
 
 
 # ---------------------------------------------------------------------------

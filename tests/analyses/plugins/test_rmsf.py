@@ -355,14 +355,15 @@ class TestComputeReplicate:
         mock_loader_inst.get_trajectory_info.return_value = traj_info
         mock_loader_inst.get_timestep.return_value = 10.0
 
-        # Simulate legacy settings with same attributes
-        legacy_settings = MagicMock()
-        legacy_settings.selection = "protein and name CA"
-        legacy_settings.reference_mode = "average"
-        legacy_settings.reference_frame = None
-        legacy_settings.reference_file = None
-        legacy_settings.alignment_selection = "protein and name CA"
-        legacy_settings.centroid_selection = "protein"
+        # Simulate legacy settings via a real RMSFSettings instance
+        # (using MagicMock for settings breaks JSON fingerprinting in
+        # settings_cache_suffix, which is expected behaviour).
+        legacy_settings = RMSFSettings(
+            selection="protein and name CA",
+            reference_mode="average",
+            alignment_selection="protein and name CA",
+            centroid_selection="protein",
+        )
 
         ctx = ReplicateContext(
             condition=condition,
@@ -606,7 +607,8 @@ class TestAggregate:
         # Check that a file was saved
         json_files = list(agg_dir.glob("*.json"))
         assert len(json_files) == 1
-        assert "rmsf_reps1-2_eq10ns.json" in json_files[0].name
+        name = json_files[0].name
+        assert name.startswith("rmsf_reps1-2_eq10ns_s") and name.endswith(".json")
 
     def test_aggregate_uses_correct_replicate_means(self, rmsf_analysis, condition, tmp_path):
         """Verify that per_replicate_mean_rmsf contains the correct values."""

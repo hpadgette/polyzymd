@@ -212,7 +212,7 @@ class RMSDAnalysis(Analysis):
         str
             First 8 hex characters from shared settings fingerprinting.
         """
-        return settings_fingerprint(settings)
+        return f"s{settings_fingerprint(settings)}"
 
     def compute_replicate(self, ctx: ReplicateContext, replicate: int) -> Any:
         """Compute RMSD for all configured runs for a single replicate.

@@ -672,7 +672,7 @@ def _make_replicate_result_filename(ctx: PlotContext) -> str:
     """
     eq_value, eq_unit = parse_time_string(ctx.equilibration)
     eq_str = f"eq{eq_value:g}{eq_unit}"
-    settings_tag = settings_fingerprint(ctx.settings)
+    settings_tag = f"s{settings_fingerprint(ctx.settings)}"
     return f"rg_{eq_str}_{settings_tag}.json"
 
 

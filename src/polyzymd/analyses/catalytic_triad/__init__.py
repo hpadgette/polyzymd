@@ -122,7 +122,6 @@ class CatalyticTriadSettings(BaseModel):
 
 
 class CatalyticTriadAnalysis(Analysis):
-
     example_yaml: ClassVar[str | None] = dedent("""\
         # Catalytic Triad / Active Site Distances
         #
@@ -209,6 +208,7 @@ class CatalyticTriadAnalysis(Analysis):
         )
         from polyzymd.analyses.shared.config_hash import (
             compute_config_hash,
+            settings_cache_suffix,
         )
         from polyzymd.analyses.shared.diagnostics import (
             get_selection_diagnostics,
@@ -491,7 +491,7 @@ class CatalyticTriadAnalysis(Analysis):
 
         target_path = ctx.result_path
         if target_path is None:
-            filename = self._make_aggregated_filename(ctx.replicates, first)
+            filename = self._make_aggregated_filename(ctx.replicates, first, settings)
             target_path = ctx.output_dir / filename
         self.save_result(agg_result, target_path)
         logger.info(f"Saved aggregated triad result to {target_path}")
@@ -598,12 +598,16 @@ class CatalyticTriadAnalysis(Analysis):
     def _make_aggregated_filename(
         replicates: tuple[int, ...] | Sequence[int],
         first_result: Any,
+        settings: "CatalyticTriadSettings | None" = None,
     ) -> str:
         """Backward-compatible filename helper retained for tests."""
+        from polyzymd.analyses.shared.config_hash import settings_cache_suffix
+
         eq_str = f"eq{first_result.equilibration_time:g}{first_result.equilibration_unit}"
         rep_str = Analysis._format_replicate_range(replicates)
         name_safe = first_result.triad_name.replace(" ", "_").replace("/", "-")
-        return f"triad_{name_safe}_{rep_str}_{eq_str}.json"
+        suffix = settings_cache_suffix(settings) if settings is not None else ""
+        return f"triad_{name_safe}_{rep_str}_{eq_str}{suffix}.json"
 
 
 # ---------------------------------------------------------------------------
@@ -613,6 +617,8 @@ class CatalyticTriadAnalysis(Analysis):
 
 def _make_result_filename(settings: CatalyticTriadSettings, eq_value: float, eq_unit: str) -> str:
     """Generate filename for single-replicate result JSON."""
+    from polyzymd.analyses.shared.config_hash import settings_cache_suffix
+
     eq_str = f"eq{eq_value:g}{eq_unit}"
     name_safe = settings.name.replace(" ", "_").replace("/", "-")
-    return f"triad_{name_safe}_{eq_str}.json"
+    return f"triad_{name_safe}_{eq_str}{settings_cache_suffix(settings)}.json"

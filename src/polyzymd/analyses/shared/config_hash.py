@@ -137,6 +137,32 @@ def settings_fingerprint(settings: BaseModel) -> str:
     return digest[:8]
 
 
+def settings_cache_suffix(settings: BaseModel) -> str:
+    """Return a filename suffix encoding the settings fingerprint.
+
+    The returned suffix has the form ``_s<8hex>`` so that it is picked up by
+    :data:`SETTINGS_FINGERPRINT_PATTERN` when
+    :func:`extract_settings_fingerprint_from_path` is called during cache
+    validation. Plugins should append this suffix immediately before the
+    ``.json`` extension in their cache filenames.
+
+    Parameters
+    ----------
+    settings : BaseModel
+        Analysis plugin settings model.
+
+    Returns
+    -------
+    str
+        The suffix, e.g. ``"_sa1b2c3d4"``.
+
+    Examples
+    --------
+    >>> name = f"rmsf_eq10ns{settings_cache_suffix(settings)}.json"
+    """
+    return f"_s{settings_fingerprint(settings)}"
+
+
 def compute_cache_identity(
     *,
     config_hash: str,
