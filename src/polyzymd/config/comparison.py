@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import yaml
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from polyzymd.analyses.base import BasePlotSettings
 from polyzymd.analyses.shared.defaults import AnalysisDefaults
@@ -37,6 +37,8 @@ class ConditionConfig(BaseModel):
     label: str
     config: Path
     replicates: list[int]
+
+    model_config = ConfigDict(extra="forbid")
 
     @field_validator("config", mode="before")
     @classmethod
@@ -254,6 +256,8 @@ class PlotTheme(BaseModel):
         Whether to render a subtle "Made by PolyzyMD" watermark in the
         bottom-right corner of every saved figure.  Default ``True``.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     # Font sizes by semantic role
     title_fontsize: int = 13
@@ -595,6 +599,8 @@ class ComparisonConfig(BaseModel):
     plugins: PluginSettingsContainer = Field(default_factory=PluginSettingsContainer)
     plot_settings: PlotSettings = Field(default_factory=PlotSettings)
     source_path: Path | None = Field(default=None, exclude=True)
+
+    model_config = ConfigDict(extra="forbid")
 
     @field_validator("plugins", mode="before")
     @classmethod

@@ -17,7 +17,20 @@
 
 ### NIT
 - Add `model_config = ConfigDict(extra="forbid", frozen=True)` to leaf models where appropriate.
+  - **Status (commit 7):** `extra="forbid"` added to the 3 non-passthrough
+    models in `comparison.py` (`ConditionConfig`, `PlotTheme`,
+    `ComparisonConfig`). `PluginSettingsContainer` and `PlotSettings`
+    deliberately keep `extra="allow"` (plugin-key passthrough).
+    Blanket application to `schema.py`'s 22 remaining `BaseModel` classes
+    is **deferred** — turning on `extra="forbid"` there would reject every
+    user `config.yaml` in the wild that contains commented-out legacy
+    fields or forward-compatible keys, without a deprecation window.
+  - `frozen=True` deferred indefinitely: `cli/main.py` mutates
+    `slurm_config.*` in ~20 places and `comparison.py:706` mutates
+    `ComparisonConfig.source_path`; freezing would break these.
 - Modernize typing.
+  - **Status (commit 7):** `loader.py` migrated to PEP 604 syntax.
+    `schema.py` and `comparison.py` were already clean.
 
 ## Commit Plan
 

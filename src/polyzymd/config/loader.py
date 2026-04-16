@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any
 
 import yaml
 
@@ -18,7 +18,7 @@ from polyzymd.config.schema import SimulationConfig
 from polyzymd.core.branding import prepend_file_header
 
 
-def _expand_paths(data: Dict[str, Any], base_path: Path) -> Dict[str, Any]:
+def _expand_paths(data: dict[str, Any], base_path: Path) -> dict[str, Any]:
     """Recursively expand relative paths in configuration data.
 
     Converts relative paths to absolute paths based on the config file location.
@@ -70,7 +70,7 @@ def _expand_paths(data: Dict[str, Any], base_path: Path) -> Dict[str, Any]:
     return {k: expand_value(k, v) for k, v in data.items()}
 
 
-def _convert_paths_to_relative(data: Dict[str, Any], base_path: Path) -> Dict[str, Any]:
+def _convert_paths_to_relative(data: dict[str, Any], base_path: Path) -> dict[str, Any]:
     """Convert absolute paths to relative paths for saving.
 
     Args:
@@ -122,7 +122,7 @@ class ConfigLoader:
     def __init__(self, base_path: Path):
         self.base_path = base_path
 
-    def load(self, stream: Any) -> Dict[str, Any]:
+    def load(self, stream: Any) -> dict[str, Any]:
         """Load YAML with custom processing."""
         data = yaml.safe_load(stream)
         if data is None:
@@ -130,7 +130,7 @@ class ConfigLoader:
         return _expand_paths(data, self.base_path)
 
 
-def load_config(path: Union[str, Path]) -> SimulationConfig:
+def load_config(path: str | Path) -> SimulationConfig:
     """Load a SimulationConfig from a YAML file.
 
     Parameters
@@ -172,9 +172,7 @@ def load_config(path: Union[str, Path]) -> SimulationConfig:
     return SimulationConfig.model_validate(data)
 
 
-def save_config(
-    config: SimulationConfig, path: Union[str, Path], relative_paths: bool = True
-) -> None:
+def save_config(config: SimulationConfig, path: str | Path, relative_paths: bool = True) -> None:
     """Save a SimulationConfig to a YAML file.
 
     Parameters
@@ -229,7 +227,7 @@ def save_config(
         )
 
 
-def load_config_dict(data: Dict[str, Any], base_path: Path = Path.cwd()) -> SimulationConfig:
+def load_config_dict(data: dict[str, Any], base_path: Path = Path.cwd()) -> SimulationConfig:
     """Create a SimulationConfig from a dictionary.
 
     This is useful for programmatic configuration creation.
