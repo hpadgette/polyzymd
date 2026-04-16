@@ -1,48 +1,56 @@
-# Pass 5 — `builders/`
+# Pass 5 — `builders/` ✅ COMPLETE
 
 **FINDINGS.md:** L1051–1285 | **Rubric:** 2.67★ (SO 2, AR 3, PY 3, EX 3, CM 3, SC 2)
 **Files:** `src/polyzymd/builders/{system_builder,polymer,solvent,charging,conjugation}.py`
 
-## Findings
+## Status
 
-### BLOCKER
-- **B1** — `builders/polymer.py` calls `random.seed(seed)` which mutates the **global** RNG, leaking nondeterminism into unrelated code. Replace with `rng = random.Random(seed)` instance and thread through calls.
+All in-scope findings addressed. Two items deferred (see bottom). The
+`src/polyzymd/builders/conjugation/` tree is **untracked** in the working
+copy and out of scope for this branch — findings that target that tree
+(m1, m2) are marked N/A.
 
-### MAJOR
-- **M1** — `SystemBuilder` is 1,403 LOC mixing Interchange construction, PDB identifier assignment, residue/atom renumbering, chain-ID mapping, and OpenMM System creation. Decompose into:
-  - `InterchangeFactory` — OpenFF/Interchange build
-  - `PDBIdentifierAssigner` — chain-ID/residue-name/atom-index normalization
-  - `SystemBuilder` — thin orchestrator
-- **M2** — `PolymerBuilder` mixes cached/pure computation with RDKit-heavy dynamic building. Split into `_polymer_cache.py` (pure) and `_polymer_build.py` (RDKit).
-- **M3** — `SystemBuilder.add_molecules_to_topology` signature `-> Tuple[List[Molecule], List[str]]` is mis-annotated (actually returns `list[int]` of atom indices). Fix type.
-- **M4** — `solvent.solvate()` silently ignores KCl/MgCl₂ salt requests and only inserts NaCl. Either implement or `raise NotImplementedError`.
+## Landed Commits
 
-### MINOR
-- **m1** — `conjugation.py`'s `rdFMCS.FindMCS` times out silently; add `logger.warning` when `result.canceled`.
-- **m2** — `src/polyzymd/builders/conjugation/poc/` is a committed experimental scratch directory. Delete.
-- **m3** — RDKit/OpenFF imports are module-level in `polymer.py`, `charging.py`. Move to lazy imports per `code-style.md`.
-- **m4** — `SystemBuilder` has ~12 optional constructor params; use a `BuildOptions` dataclass.
+| SHA | Finding | Title |
+|-----|---------|-------|
+| `54f6314` | **B1** | `fix(builders): use local random.Random instead of global seed in polymer.py` (landed pre-Pass-3) |
+| `475b4be` | **M4** | `fix(builders): raise NotImplementedError for KCl/MgCl2 salts in solvate()` |
+| `7134c8a` | **m3** | `refactor(builders): lazy-import OpenFF Molecule in polymer.py` (only file where module-level `Molecule` was unused at import time; other builders need `Molecule.from_file` at runtime) |
+| `bd6ac9f` | **NIT** | `chore(builders): modernize type annotations (PEP 585/604)` — ruff UP006/UP007/UP035/UP045 across 7 files |
+| `238d7a9` | **M1 (1/2)** | `refactor(builders): extract PDBIdentifierAssigner from SystemBuilder` — new 283-LOC `pdb_identifiers.py` (class + 2 module funcs); `system_builder.py` 1403→1221 LOC (−182) |
+| `7513f90` | **M1 (2/2)** | `refactor(builders): extract InterchangeFactory from SystemBuilder` — new 369-LOC `interchange_factory.py`; `system_builder.py` 1221→958 LOC (−263) |
 
-### NIT
-- Replace `Tuple`, `List`, `Dict`, `Optional` across module (PEP 604).
+**SystemBuilder net reduction:** 1403 → 958 LOC (−445, −32%). Role is now
+pure orchestration of the 5-stage pipeline (enzyme → substrate → polymers →
+solvate → interchange); all domain logic for PDB identifier assignment and
+Interchange construction lives in dedicated collaborator classes.
 
-## Commit Plan
+## Dismissed / N/A
 
-1. `fix(builders): use local random.Random instead of global seed in polymer.py` **[BLOCKER]**
-2. `chore(builders): remove conjugation/poc experimental scratch directory`
-3. `fix(builders): correct add_molecules_to_topology return annotation`
-4. `fix(builders): raise NotImplementedError for non-NaCl salts in solvate()`
-5. `refactor(builders): extract PDBIdentifierAssigner from SystemBuilder`
-6. `refactor(builders): extract InterchangeFactory from SystemBuilder`
-7. `refactor(builders): split PolymerBuilder into cache and build modules`
-8. `refactor(builders): lazy-import RDKit and OpenFF in polymer/charging`
-9. `feat(builders): log warning when rdFMCS.FindMCS times out`
-10. `chore(builders): modernize type annotations`
+- **M3** — stale: references a nonexistent `add_molecules_to_topology` method.
+  The actual return annotation at `build_polymers` (line 176) was already
+  correct. No action needed.
+- **m1** — N/A: `conjugation/poc/` tree is untracked.
+- **m2** — N/A: `conjugation/` tree is untracked; deletion would be a no-op
+  in the committed codebase.
+
+## Deferred
+
+- **M2** — split `PolymerBuilder` (550 LOC) into `_polymer_cache.py` (pure)
+  and `_polymer_build.py` (RDKit). User declined mid-pass; the class is
+  cohesive at 550 LOC and the cost/benefit is marginal compared to M1.
+  Re-evaluate if PolymerBuilder grows further.
+- **m4** — bundle `SystemBuilder`'s 12 optional constructor params into a
+  `BuildOptions` dataclass. Small cosmetic improvement; defer to a later
+  housekeeping pass.
 
 ## Verification
 
 ```bash
-pixi run -e build pytest tests/ -k "builder or polymer or solvent or charging" -v
-pixi run -e build python -c "import random; random.seed(42); import polyzymd.builders.polymer; print(random.random())"
-# Global RNG state must be unchanged by importing/using polymer builder
+pixi run -e build ruff check src/polyzymd/builders/
+pixi run -e build black --check src/polyzymd/builders/
+pixi run -e build pytest tests/ -q          # 2102 passed, 6 skipped
 ```
+
+All verification gates pass as of `7513f90`.
