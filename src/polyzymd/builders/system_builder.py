@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from polyzymd.config.schema import SimulationConfig
 
 from polyzymd.builders.enzyme import EnzymeBuilder
+from polyzymd.builders.interchange_factory import InterchangeFactory
 from polyzymd.builders.pdb_identifiers import (
     PDBIdentifierAssigner,
     fix_zero_indexed_residues,
@@ -418,36 +419,42 @@ class SystemBuilder:
 
         LOGGER.info("Creating Interchange")
 
-        ff = ForceField(self._protein_ff, self._sm_ff)
-
-        # Get water molecule with pre-computed charges for charge_from_molecules
-        # Use PolyzyMD's cached water instead of Polymerist's for consistency
+        # Use PolyzyMD's cached water molecule for consistency with the
+        # charges baked into solvated_system.pdb.
         water_model = "tip3p"
         if self._solvent_builder._composition:
             water_model = self._solvent_builder._composition.water_model
         water_mol = get_solvent_molecule(water_model)
 
-        if use_batched_combining:
-            LOGGER.info("Using BATCHED approach (multiple create + serial combine)")
-            self._interchange = self._create_interchange_batched(ff, water_mol)
-        else:
-            LOGGER.info("Using SINGLE-CALL approach (one create_interchange, no combine)")
-            self._interchange = self._create_interchange_single_call(ff, water_mol)
+        co_solvent_molecules: list[Molecule] = []
+        if self._solvent_builder._composition:
+            for cosolvent in self._solvent_builder._composition.co_solvents:
+                if cosolvent.molecule is not None:
+                    co_solvent_molecules.append(cosolvent.molecule)
+
+        factory = InterchangeFactory(self._protein_ff, self._sm_ff)
+        self._interchange = factory.create(
+            self._solvated_topology,
+            water_mol,
+            polymer_molecules=self._polymer_molecules,
+            substrate_molecule=self._substrate_molecule,
+            co_solvent_molecules=co_solvent_molecules,
+            smiles_to_display_name=self._build_display_name_hints(),
+            use_batched_combining=use_batched_combining,
+        )
 
         LOGGER.info("Interchange created successfully")
 
         return self._interchange
 
-    def _build_molecule_name_mapping(self) -> dict[str, str]:
+    def _build_display_name_hints(self) -> dict[str, str]:
         """Build SMILES -> friendly name mapping for logging.
 
-        Creates a mapping from molecule SMILES to human-readable names
-        for use in log messages during Interchange creation.
+        Creates a mapping from molecule SMILES to human-readable names for
+        use in log messages during Interchange creation (batched path only).
 
-        Returns:
-            Dictionary mapping SMILES strings to display names.
+        Example output::
 
-        Example output:
             {
                 "[large-enzyme-smiles]": "LipA",
                 "[substrate-smiles]": "ResorufinButyrate",
@@ -456,304 +463,34 @@ class SystemBuilder:
             }
         """
         name_map: dict[str, str] = {}
+        config = getattr(self, "_config", None)
 
-        # Add enzyme name from config or default
         if self._enzyme_topology:
             enzyme_smiles = self._enzyme_topology.molecule(0).to_smiles()
-            config = getattr(self, "_config", None)
             if config and hasattr(config, "enzyme") and config.enzyme:
                 name_map[enzyme_smiles] = config.enzyme.name
             else:
                 name_map[enzyme_smiles] = "Enzyme"
 
-        # Add substrate name from config or default
         if self._substrate_molecule:
             substrate_smiles = self._substrate_molecule.to_smiles()
-            config = getattr(self, "_config", None)
             if config and hasattr(config, "substrate") and config.substrate:
                 name_map[substrate_smiles] = config.substrate.name
             else:
                 name_map[substrate_smiles] = "Substrate"
 
-        # Add polymer names: type_prefix + sequence (e.g., "EGPMA-SBMA_AAABA")
         if self._polymer_builder:
             for sequence, mol in self._polymer_builder.loaded_molecules.items():
                 polymer_smiles = mol.to_smiles()
                 name_map[polymer_smiles] = f"{self._polymer_builder._type_prefix}_{sequence}"
 
-        # Add co-solvent names
         if self._solvent_builder._composition:
             for cosolvent in self._solvent_builder._composition.co_solvents:
-                if cosolvent.molecule:
+                if cosolvent.molecule is not None:
                     cosolvent_smiles = cosolvent.molecule.to_smiles()
-                    # Use name if available, otherwise use SMILES
                     name_map[cosolvent_smiles] = cosolvent.name
 
         return name_map
-
-    def _build_charge_template_mapping(self, water_mol: Molecule) -> dict[str, Molecule]:
-        """Build SMILES -> charge template molecule mapping.
-
-        Creates a mapping from molecule SMILES to template molecules with
-        pre-computed charges for use with charge_from_molecules parameter.
-
-        Args:
-            water_mol: Water molecule with pre-computed charges.
-
-        Returns:
-            Dictionary mapping SMILES strings to charged template molecules.
-        """
-        smiles_to_template: dict[str, Molecule] = {}
-
-        # Add water
-        smiles_to_template[water_mol.to_smiles()] = water_mol
-
-        # Add polymers (already have charges from SDF)
-        for mol in self._polymer_molecules:
-            smiles_to_template[mol.to_smiles()] = mol
-
-        # Add substrate (already has charges from NAGL/AM1BCC)
-        if self._substrate_molecule:
-            smiles_to_template[self._substrate_molecule.to_smiles()] = self._substrate_molecule
-
-        # Add co-solvents with pre-computed charges
-        if self._solvent_builder._composition:
-            for cosolvent in self._solvent_builder._composition.co_solvents:
-                if cosolvent.molecule is not None:
-                    smiles_to_template[cosolvent.molecule.to_smiles()] = cosolvent.molecule
-
-        return smiles_to_template
-
-    def _create_interchange_single_call(self, ff: ForceField, water_mol: Molecule) -> Interchange:
-        """Create Interchange with a single ``ForceField.create_interchange()`` call.
-
-        Passes the entire solvated topology at once.  OpenFF internally
-        groups identical molecules (``Topology.identical_molecule_groups``)
-        so SMIRKS matching and charge assignment scale with the number of
-        *unique* molecule types, not total molecules.
-
-        This avoids ``Interchange.combine()`` entirely — previously the
-        dominant bottleneck (84 min for a 308 K-atom system).
-
-        Args:
-            ff: OpenFF ForceField.
-            water_mol: Water molecule with pre-computed charges.
-
-        Returns:
-            Interchange object with box vectors set.
-        """
-        # Build charge templates: one per unique species
-        t0 = time.perf_counter()
-        charge_from: list[Molecule] = [water_mol]
-
-        seen_smiles: set = set()
-        for mol in self._polymer_molecules:
-            smi = mol.to_smiles()
-            if smi not in seen_smiles:
-                charge_from.append(mol)
-                seen_smiles.add(smi)
-
-        if self._substrate_molecule:
-            charge_from.append(self._substrate_molecule)
-
-        if self._solvent_builder._composition:
-            for cosolvent in self._solvent_builder._composition.co_solvents:
-                if cosolvent.molecule is not None:
-                    charge_from.append(cosolvent.molecule)
-
-        LOGGER.info(
-            f"Charge templates: {len(charge_from)} "
-            f"(water + {len(seen_smiles)} polymer type(s) + substrate + co-solvents)"
-        )
-        LOGGER.info(f"  Template prep took {time.perf_counter() - t0:.1f}s")
-
-        # Single parameterization call
-        t1 = time.perf_counter()
-        LOGGER.info(
-            f"Calling ff.create_interchange() on full topology "
-            f"({self._solvated_topology.n_molecules} molecules, "
-            f"{self._solvated_topology.n_atoms} atoms) ..."
-        )
-
-        # Suppress per-atom INFO logging from OpenFF's LibraryCharges handler.
-        # It emits one line per atom during charge assignment (~200K lines for
-        # a typical solvated system), which floods logs without adding value.
-        _nonbonded_logger = logging.getLogger("openff.interchange.smirnoff._nonbonded")
-        _prev_level = _nonbonded_logger.level
-        _nonbonded_logger.setLevel(logging.WARNING)
-        try:
-            interchange = ff.create_interchange(
-                self._solvated_topology,
-                charge_from_molecules=charge_from,
-            )
-        finally:
-            _nonbonded_logger.setLevel(_prev_level)
-
-        t2 = time.perf_counter()
-        LOGGER.info(f"  create_interchange() completed in {t2 - t1:.1f}s")
-
-        # Set box vectors
-        interchange.box = self._solvated_topology.box_vectors
-
-        return interchange
-
-    def _create_interchange_batched(self, ff: ForceField, water_mol: Molecule) -> Interchange:
-        """Create Interchange using batched molecule processing with preserved order.
-
-        This implementation batches molecules by type for efficiency while preserving
-        the exact molecule order from self._solvated_topology. This is critical for
-        DCD trajectory compatibility - the atom order in the Interchange must match
-        the atom order in solvated_system.pdb.
-
-        Batching strategy:
-        1. Build an ``id(molecule) -> SMILES`` cache in ONE pass (avoids calling
-           ``to_smiles()`` three separate times per molecule).
-        2. Parameterize each unique molecule type ONCE (cache parameters).
-        3. Create individual Interchanges in original topology order, grouping
-           consecutive same-type molecules into single batches.
-        4. Combine Interchanges using an **adjacent-pair tree reduction** instead
-           of a serial left-fold.  This keeps the atom order identical to the
-           original topology while reducing the asymptotic cost of
-           ``Interchange.combine()`` from O(N²) to O(N log N).
-
-        Note:
-            When combining Interchanges from molecules parameterized by different
-            force fields (e.g., ff14SB for proteins + OpenFF 2.0 for small molecules),
-            you may see "Key collision with different parameters" warnings. This is
-            expected behavior - the same SMIRKS pattern (e.g., [#6X4:1]-[#1:2] for
-            C-H bonds) can have different parameters in different force fields.
-            OpenFF handles this by appending "_DUPLICATE" to the key, allowing both
-            parameter sets to coexist. See OpenFF's "Sharp Edges" documentation:
-            https://docs.openforcefield.org/projects/interchange/en/stable/using/edges.html
-
-        Args:
-            ff: OpenFF ForceField.
-            water_mol: Water molecule with pre-computed charges.
-
-        Returns:
-            Combined Interchange object.
-        """
-        LOGGER.info("Using batched Interchange creation (preserving molecule order)")
-
-        # Build helper mappings
-        smiles_to_name = self._build_molecule_name_mapping()
-        smiles_to_template = self._build_charge_template_mapping(water_mol)
-
-        # ── Step 0: Cache to_smiles() for every molecule in ONE pass ──
-        # molecule.to_smiles() is expensive; previous code called it 3×.
-        t0 = time.perf_counter()
-        mol_id_to_smiles: dict[int, str] = {}
-        smiles_counts: dict[str, int] = {}
-        first_mol_for_smiles: dict[str, Molecule] = {}
-
-        for molecule in self._solvated_topology.molecules:
-            mid = id(molecule)
-            mol_smiles = molecule.to_smiles()
-            mol_id_to_smiles[mid] = mol_smiles
-            smiles_counts[mol_smiles] = smiles_counts.get(mol_smiles, 0) + 1
-            if mol_smiles not in first_mol_for_smiles:
-                first_mol_for_smiles[mol_smiles] = molecule
-
-        LOGGER.info(
-            f"SMILES cache built in {time.perf_counter() - t0:.1f}s "
-            f"({len(mol_id_to_smiles)} molecules, {len(smiles_counts)} unique types)"
-        )
-
-        # ── Step 1: Prepare per-type metadata (no parameterisation yet) ──
-        smiles_info: dict[str, dict] = {}
-        for mol_smiles, count in smiles_counts.items():
-            display_name = smiles_to_name.get(mol_smiles, mol_smiles[:50] + "...")
-            LOGGER.info(f"  {display_name}: {count} instance(s)")
-
-            charge_from = []
-            if mol_smiles in smiles_to_template:
-                charge_from = [smiles_to_template[mol_smiles]]
-
-            smiles_info[mol_smiles] = {
-                "template": first_mol_for_smiles[mol_smiles],
-                "charge_from": charge_from,
-                "display_name": display_name,
-            }
-
-        # ── Step 2: Create Interchanges in ORIGINAL TOPOLOGY ORDER ──
-        # Group consecutive molecules of the same type into single batches.
-        t1 = time.perf_counter()
-        all_interchanges: list[Interchange] = []
-        interchange_names: list[str] = []
-
-        current_smiles: str | None = None
-        current_batch: list[Molecule] = []
-
-        def flush_batch():
-            """Create interchange for current batch and add to list."""
-            nonlocal current_batch, current_smiles
-            if not current_batch:
-                return
-
-            info = smiles_info[current_smiles]
-            display_name = info["display_name"]
-            charge_from = info["charge_from"]
-
-            LOGGER.debug(f"Creating Interchange for {len(current_batch)} {display_name}")
-
-            inc = ff.create_interchange(
-                topology=current_batch,
-                charge_from_molecules=charge_from,
-            )
-            all_interchanges.append(inc)
-            interchange_names.append(f"{len(current_batch)}x {display_name}")
-
-            current_batch = []
-
-        for molecule in self._solvated_topology.molecules:
-            mol_smiles = mol_id_to_smiles[id(molecule)]
-
-            if mol_smiles != current_smiles:
-                flush_batch()
-                current_smiles = mol_smiles
-
-            current_batch.append(molecule)
-
-        flush_batch()
-
-        t2 = time.perf_counter()
-        LOGGER.info(f"Created {len(all_interchanges)} Interchange batch(es) in {t2 - t1:.1f}s")
-        if len(interchange_names) <= 10:
-            LOGGER.info(f"  Batches: {', '.join(interchange_names)}")
-        else:
-            LOGGER.info(f"  First 5: {', '.join(interchange_names[:5])}")
-            LOGGER.info(f"  Last 5: {', '.join(interchange_names[-5:])}")
-
-        if not all_interchanges:
-            raise RuntimeError("No molecules found in solvated topology")
-
-        # ── Step 3: Serial combine (preserving order) ──
-        # OpenFF Interchange.combine() creates _DUPLICATE parameter keys when
-        # SMIRKS patterns resolve to different force constants in different
-        # molecular contexts.  Combining two objects that *both* contain
-        # _DUPLICATE keys raises UnsupportedCombinationError, which rules out
-        # tree-based (pairwise) reduction.  We therefore keep the serial
-        # left-fold: combined = ((A + B) + C) + D.
-        #
-        # The O(N²) cost is mitigated by having very few batches (one per
-        # contiguous same-SMILES run), typically 5-10 for a solvated system.
-        combined = all_interchanges[0]
-        for idx, inc in enumerate(all_interchanges[1:], 1):
-            t_step = time.perf_counter()
-            combined = combined.combine(inc)
-            elapsed = time.perf_counter() - t_step
-            LOGGER.info(
-                f"  Combined batch {idx}/{len(all_interchanges) - 1} "
-                f"({interchange_names[idx]}) in {elapsed:.1f}s"
-            )
-
-        t3 = time.perf_counter()
-        LOGGER.info(f"Interchange combination complete ({t3 - t2:.1f}s total)")
-
-        # Reset box vectors
-        combined.box = self._solvated_topology.box_vectors
-
-        return combined
 
     def _renumber_chains(self, topology: Topology) -> None:
         """Legacy: assign sequential 1-indexed chain IDs to each molecule.
