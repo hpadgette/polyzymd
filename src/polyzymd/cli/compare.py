@@ -698,7 +698,8 @@ def plot_all(
 
     # Override output directory if specified
     if output_dir:
-        config.plot_settings.output_dir = output_dir
+        updated_plot_settings = config.plot_settings.model_copy(update={"output_dir": output_dir})
+        config = config.model_copy(update={"plot_settings": updated_plot_settings})
 
     enabled = config.plugins.get_enabled_plugins()
 

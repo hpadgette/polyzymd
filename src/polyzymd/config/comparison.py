@@ -38,7 +38,7 @@ class ConditionConfig(BaseModel):
     config: Path
     replicates: list[int]
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     @field_validator("config", mode="before")
     @classmethod
@@ -257,7 +257,7 @@ class PlotTheme(BaseModel):
         bottom-right corner of every saved figure.  Default ``True``.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     # Font sizes by semantic role
     title_fontsize: int = 13
@@ -600,7 +600,7 @@ class ComparisonConfig(BaseModel):
     plot_settings: PlotSettings = Field(default_factory=PlotSettings)
     source_path: Path | None = Field(default=None, exclude=True)
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     @field_validator("plugins", mode="before")
     @classmethod
@@ -709,8 +709,7 @@ class ComparisonConfig(BaseModel):
                     plugin_settings[field_name] = str(yaml_dir / candidate)
 
         config = cls(**data)
-        config.source_path = path.resolve()
-        return config
+        return config.model_copy(update={"source_path": path.resolve()})
 
     def to_yaml(self, path: Path | str) -> None:
         """Save comparison config to YAML file.

@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import logging
 import sys
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import click
 import yaml
@@ -369,10 +371,14 @@ def build(
 
         # Override directories if provided via CLI
         effective_scratch = scratch_dir or output_dir  # output_dir is alias for scratch_dir
+        output_overrides: dict[str, Any] = {}
         if effective_scratch:
-            sim_config.output.scratch_directory = Path(effective_scratch)
+            output_overrides["scratch_directory"] = Path(effective_scratch)
         if projects_dir:
-            sim_config.output.projects_directory = Path(projects_dir)
+            output_overrides["projects_directory"] = Path(projects_dir)
+        if output_overrides:
+            updated_output = sim_config.output.model_copy(update=output_overrides)
+            sim_config = sim_config.model_copy(update={"output": updated_output})
 
         if dry_run:
             colored_echo("=" * 60, phase="build")
@@ -865,10 +871,14 @@ def run(
         colored_echo(f"Engine: {engine}", phase="simulation")
 
         # Override directories if provided via CLI
+        output_overrides: dict[str, Any] = {}
         if scratch_dir:
-            sim_config.output.scratch_directory = Path(scratch_dir)
+            output_overrides["scratch_directory"] = Path(scratch_dir)
         if projects_dir:
-            sim_config.output.projects_directory = Path(projects_dir)
+            output_overrides["projects_directory"] = Path(projects_dir)
+        if output_overrides:
+            updated_output = sim_config.output.model_copy(update=output_overrides)
+            sim_config = sim_config.model_copy(update={"output": updated_output})
 
         if dry_run:
             _print_run_dry_run_report(
@@ -1391,10 +1401,14 @@ def submit(
         replicate_list = _resolve_replicates_option(replicates, None, "submit")
         sim_config = SimulationConfig.from_yaml(config)
         engine_name = _resolve_engine_name(sim_config, override=engine)
+        output_overrides: dict[str, Any] = {}
         if scratch_dir:
-            sim_config.output.scratch_directory = Path(scratch_dir)
+            output_overrides["scratch_directory"] = Path(scratch_dir)
         if projects_dir:
-            sim_config.output.projects_directory = Path(projects_dir)
+            output_overrides["projects_directory"] = Path(projects_dir)
+        if output_overrides:
+            updated_output = sim_config.output.model_copy(update=output_overrides)
+            sim_config = sim_config.model_copy(update={"output": updated_output})
 
         if engine_name == "gromacs" and submit_openff_logs:
             colored_echo(
@@ -1445,10 +1459,14 @@ def submit(
     sim_config = SimulationConfig.from_yaml(config)
     engine_name = _resolve_engine_name(sim_config, override=engine)
 
+    output_overrides: dict[str, Any] = {}
     if scratch_dir:
-        sim_config.output.scratch_directory = Path(scratch_dir)
+        output_overrides["scratch_directory"] = Path(scratch_dir)
     if projects_dir:
-        sim_config.output.projects_directory = Path(projects_dir)
+        output_overrides["projects_directory"] = Path(projects_dir)
+    if output_overrides:
+        updated_output = sim_config.output.model_copy(update=output_overrides)
+        sim_config = sim_config.model_copy(update={"output": updated_output})
 
     if engine_name == "gromacs":
         from polyzymd.engines import create_engine
@@ -1471,24 +1489,27 @@ def submit(
 
         for rep in replicate_list:
             slurm_config = SlurmConfig.from_preset(preset)
+            overrides: dict[str, Any] = {}
             if email:
-                slurm_config.email = email
+                overrides["email"] = email
             if time_limit:
-                slurm_config.time_limit = time_limit
+                overrides["time_limit"] = time_limit
             if memory:
-                slurm_config.memory = memory
+                overrides["memory"] = memory
             if account:
-                slurm_config.account = account
+                overrides["account"] = account
             if partition:
-                slurm_config.partition = partition
+                overrides["partition"] = partition
             if qos:
-                slurm_config.qos = qos
+                overrides["qos"] = qos
             if gpu_type:
-                slurm_config.gpu_type = gpu_type
+                overrides["gpu_type"] = gpu_type
             if constraint:
-                slurm_config.constraint = constraint
+                overrides["constraint"] = constraint
             if nodelist:
-                slurm_config.nodelist = nodelist
+                overrides["nodelist"] = nodelist
+            if overrides:
+                slurm_config = replace(slurm_config, **overrides)
 
             working_dir = sim_config.get_working_directory(rep) / "gromacs"
             job_name = create_job_name(sim_config, rep)
@@ -2659,18 +2680,21 @@ def recover(
         from polyzymd.engines.base import EngineSubmitRequest
 
         slurm_config = SlurmConfig.from_preset(preset)
+        overrides: dict[str, Any] = {}
         if email:
-            slurm_config.email = email
+            overrides["email"] = email
         if memory:
-            slurm_config.memory = memory
+            overrides["memory"] = memory
         if partition:
-            slurm_config.partition = partition
+            overrides["partition"] = partition
         if qos:
-            slurm_config.qos = qos
+            overrides["qos"] = qos
         if constraint:
-            slurm_config.constraint = constraint
+            overrides["constraint"] = constraint
         if nodelist:
-            slurm_config.nodelist = nodelist
+            overrides["nodelist"] = nodelist
+        if overrides:
+            slurm_config = replace(slurm_config, **overrides)
 
         prefix = _generate_system_prefix(sim_config)
         gromacs_inputs_exist = all(
@@ -2737,18 +2761,21 @@ def recover(
     else:
         # OpenMM recovery path
         slurm_config = SlurmConfig.from_preset(preset)
+        overrides: dict[str, Any] = {}
         if email:
-            slurm_config.email = email
+            overrides["email"] = email
         if memory:
-            slurm_config.memory = memory
+            overrides["memory"] = memory
         if partition:
-            slurm_config.partition = partition
+            overrides["partition"] = partition
         if qos:
-            slurm_config.qos = qos
+            overrides["qos"] = qos
         if constraint:
-            slurm_config.constraint = constraint
+            overrides["constraint"] = constraint
         if nodelist:
-            slurm_config.nodelist = nodelist
+            overrides["nodelist"] = nodelist
+        if overrides:
+            slurm_config = replace(slurm_config, **overrides)
 
         # Detect pre-built system files so the recovery job loads the existing
         # topology instead of rebuilding (non-deterministic packing would produce

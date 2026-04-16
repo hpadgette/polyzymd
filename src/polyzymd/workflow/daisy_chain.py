@@ -19,7 +19,7 @@ import logging
 import os
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Union
 
@@ -717,10 +717,14 @@ def submit_daisy_chain(
     sim_config = SimulationConfig.from_yaml(config_path)
 
     # Apply CLI overrides for directories
+    output_overrides: dict[str, Any] = {}
     if scratch_dir:
-        sim_config.output.scratch_directory = Path(scratch_dir)
+        output_overrides["scratch_directory"] = Path(scratch_dir)
     if projects_dir:
-        sim_config.output.projects_directory = Path(projects_dir)
+        output_overrides["projects_directory"] = Path(projects_dir)
+    if output_overrides:
+        updated_output = sim_config.output.model_copy(update=output_overrides)
+        sim_config = sim_config.model_copy(update={"output": updated_output})
 
     # Determine output script directory
     if output_dir:
@@ -735,22 +739,34 @@ def submit_daisy_chain(
     preset_account_is_empty = not slurm_config.account
 
     # Apply CLI overrides
-    if time_limit:
-        slurm_config.time_limit = time_limit
-    if memory:
-        slurm_config.memory = memory
-    if account:
-        slurm_config.account = account
-    if partition:
-        slurm_config.partition = partition
-    if qos:
-        slurm_config.qos = qos
-    if gpu_type:
-        slurm_config.gpu_type = gpu_type
-    if constraint:
-        slurm_config.constraint = constraint
-    if nodelist is not None:
-        slurm_config.nodelist = nodelist
+    if (
+        time_limit
+        or memory
+        or account
+        or partition
+        or qos
+        or gpu_type
+        or constraint
+        or nodelist is not None
+    ):
+        overrides: dict[str, Any] = {}
+        if time_limit:
+            overrides["time_limit"] = time_limit
+        if memory:
+            overrides["memory"] = memory
+        if account:
+            overrides["account"] = account
+        if partition:
+            overrides["partition"] = partition
+        if qos:
+            overrides["qos"] = qos
+        if gpu_type:
+            overrides["gpu_type"] = gpu_type
+        if constraint:
+            overrides["constraint"] = constraint
+        if nodelist is not None:
+            overrides["nodelist"] = nodelist
+        slurm_config = replace(slurm_config, **overrides)
 
     # Guard: an empty account on presets that require one (e.g. Alpine) will
     # produce an invalid SBATCH script.  Skip the guard when the preset itself
