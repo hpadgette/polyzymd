@@ -66,14 +66,14 @@ pixi run -e build make -C docs clean html 2>&1 | grep -E "(WARNING|ERROR|build s
 
 ## Progress Tracker
 
-- [ ] Pass 1 — core
-- [ ] Pass 2 — config
-- [ ] Pass 3 — cli
-- [ ] Pass 4 — engines
-- [ ] Pass 5 — builders
-- [ ] Pass 6 — simulation
-- [ ] Pass 7 — workflow
-- [ ] Pass 8 — analyses foundations
+- [x] Pass 1 — core (5 commits, ending `60c3293`)
+- [x] Pass 2 — config (13 commits, ending `8a0e6b8`)
+- [x] Pass 3 — cli (9 commits, ending `b122540`; main.py 3,295→257 LOC, −92%)
+- [ ] Pass 4 — engines (BLOCKER already landed as `6b56d7a`)
+- [ ] Pass 5 — builders (BLOCKER landed as `54f6314`)
+- [ ] Pass 6 — simulation (BLOCKERs landed: `687fd55`, `89181ee`, `6b56d7a`, `64b3e13`, `3e59acb`)
+- [ ] Pass 7 — workflow (BLOCKER landed as `ba14e0d`)
+- [ ] Pass 8 — analyses foundations (BLOCKER landed as `b8bfbce`)
 - [ ] Pass 9 — analyses simpler
 - [ ] Pass 10 — analyses complex
 - [ ] Pass 11 — exporters + utils
