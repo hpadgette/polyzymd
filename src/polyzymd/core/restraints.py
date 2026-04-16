@@ -41,7 +41,19 @@ logger = logging.getLogger(__name__)
 
 
 class RestraintType(str, Enum):
-    """Types of restraints that can be applied."""
+    """Types of restraints that can be applied.
+
+    ``FLAT_BOTTOM`` and ``UPPER_WALL`` share the same underlying potential —
+    they are intentional aliases that differ only in user-facing intent:
+
+    * ``FLAT_BOTTOM`` names the *shape* of the potential (zero below ``r0``,
+      harmonic above). Use this when thinking about the energy surface.
+    * ``UPPER_WALL`` names the *constraint intent* (prevent the distance
+      from exceeding ``r0``). Use this in configs where readability matters.
+
+    ``LOWER_WALL`` is the mirror image and is a distinct force — it is
+    zero above ``r0`` and harmonic below.
+    """
 
     FLAT_BOTTOM = "flat_bottom"
     HARMONIC = "harmonic"
@@ -336,7 +348,11 @@ class RestraintDefinition:
         U(r) = 0 if r < r0
                0.5 * k * (r - r0)^2 if r >= r0
 
-        (Same as flat bottom)
+        This is an intentional alias for ``_create_flat_bottom_force``; the
+        two enum members (:attr:`RestraintType.UPPER_WALL` and
+        :attr:`RestraintType.FLAT_BOTTOM`) describe the same potential but
+        carry different user-facing intent. See the class docstring on
+        :class:`RestraintType` for the distinction.
         """
         return self._create_flat_bottom_force(atom1_idx, atom2_idx)
 
