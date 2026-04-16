@@ -3,33 +3,32 @@
 **FINDINGS.md:** L2258–2490 | **Rubric:** 4.00★
 **Plugins:** `rmsf/`, `catalytic_triad/`, `secondary_structure/`, `rg/`
 
-## Findings
+**Status:** ✅ Complete (M2 deferred to Pass 10)
+
+## Findings & Outcomes
 
 ### MAJOR
-- **M1** — 3 of 4 plugins (rmsf, catalytic_triad, secondary_structure) do NOT populate `settings_fingerprint` in their aggregated results, breaking the stale-cache contract from `BaseAnalysisResult`. Add the field to each plugin's aggregate result and populate from `ctx.settings.model_dump_json()` hash.
-- **M2** — `rg.compare()` is ~160 LOC of boilerplate computing per-replicate means, SEMs, t-tests, and formatting — work that should go through `default_scalar_comparison()`. Extract a shared `default_multi_run_comparison()` in `analyses/stats.py` (see Pass 10 for the full cross-plugin family) and reduce `rg.compare()` to ~40 LOC.
-- **M3** — `distances/` (covered here for size) privately imports `DistancePairAggregatedResult`. Promote to `analyses/shared/distance_pair_result.py` so other plugins can reuse it.
+- **M1** ✅ **Done (`6a3cecd`)** — Original reviewer framing was misleading (the fingerprint IS written into aggregated results via `AggregatedResultMixin`), but the real defect was that 3 of 5 plugins (rmsf, catalytic_triad, secondary_structure) did not embed the fingerprint in their **cache filenames**, so `validate_settings_fingerprint(None, settings)` fell through the backward-compatibility branch and silently loaded stale caches on settings change. Fix extended to all 5 plugins uniformly: added `settings_cache_suffix()` helper in `shared/config_hash.py` and embedded `_s<8hex>` into per-replicate and aggregated filenames for rmsf, catalytic_triad, secondary_structure, rg, rmsd. rg/rmsd previously embedded a raw 8-hex tag that failed the `_s<fp>` regex → now matches.
+- **M2** — Deferred to Pass 10 (`rg.compare` refactor depends on `default_multi_run_comparison()` extraction).
+- **M3** ✅ **Done (`1eecd8b`)** — Promoted `DistancePairResult` and `DistancePairAggregatedResult` to `analyses/shared/distance_pair_result.py`. `distances/_results.py` re-exports both for backward compatibility; `catalytic_triad` now imports from `shared/`.
 
 ### MINOR
-- **m1** — Several plugins carry dead lazy imports inside `compute_replicate` that are never called (leftover from refactors).
-- **m2** — No plugin validates chain-letter settings (`protein_chain: str = "A"` accepts any string); add `Literal` or `constr(regex=r"^[A-Z]$")`.
+- **m1** ❌ **Declined (premise false)** — Audited `compute_replicate` lazy imports across rmsf, catalytic_triad, secondary_structure, rg, rmsd: no pre-existing dead imports found. A single dead import of `settings_cache_suffix` in catalytic_triad (introduced by M1 fix and promptly removed in `e2bdfdd`) was the only hit.
+- **m2** ✅ **Done (`be70d46`)** — Added `pattern=r"^[A-Z]$"` to all 6 chain-letter Pydantic fields: `secondary_structure.chain_id`, `exposure.protein_chain`, `exposure._sasa_config.chain_id`, `contacts.polymer_chain`, `binding_free_energy.polymer_chain`, `polymer_affinity.polymer_chain`. Chose regex over `Literal[...]` to preserve multi-chain flexibility (systems may legitimately use any single-letter chain ID). Regression test added on secondary_structure.
 
 ### NIT
-- Plugin docstrings vary in depth; standardize on the rmsf template.
+- Plugin docstring standardization: **declined** — out of scope for this pass; existing docstrings are adequate and vary stylistically in ways that aren't actively confusing.
 
-## Commit Plan
+## Commits
 
-1. `feat(analyses): settings_fingerprint populated in rmsf aggregated result`
-2. `feat(analyses): settings_fingerprint populated in catalytic_triad aggregated result`
-3. `feat(analyses): settings_fingerprint populated in secondary_structure aggregated result`
-4. `refactor(analyses): promote DistancePairAggregatedResult to shared`
-5. `refactor(analyses): simplify rg.compare via default_multi_run_comparison` *(depends on Pass 10 stats extraction; can defer)*
-6. `chore(analyses): remove dead lazy imports in simpler plugins`
-7. `feat(analyses): validate chain-letter plugin settings`
+1. `6a3cecd` fix(analyses): embed settings fingerprint in cache filenames uniformly
+2. `e2bdfdd` chore(analyses): drop unused lazy import in catalytic_triad compute_replicate
+3. `1eecd8b` refactor(analyses): promote DistancePair[Aggregated]Result to shared/
+4. `be70d46` fix(analyses): validate chain-letter fields as single uppercase A-Z
 
 ## Verification
 
 ```bash
-pixi run -e build pytest tests/analyses/plugins/test_{rmsf,catalytic_triad,secondary_structure,rg}.py -v
-# Stale cache detection: mutate a setting, rerun, confirm recompute triggers
+pixi run -e build pytest tests/ -q
+# Baseline maintained: 2102 passed, 6 skipped
 ```
