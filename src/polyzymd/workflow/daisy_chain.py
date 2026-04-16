@@ -228,7 +228,7 @@ class DaisyChainConfig:
         )
 
 
-@dataclass
+@dataclass(frozen=True)
 class SubmissionResult:
     """Result of job submission.
 
