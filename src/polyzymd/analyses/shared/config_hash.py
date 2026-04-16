@@ -28,6 +28,11 @@ if TYPE_CHECKING:
 
     from polyzymd.config.schema import SimulationConfig
 
+# Track (stored_hash, current_hash) pairs we've already warned about so that
+# cache-validation checks across many result files don't spam the console.
+# Cleared when the interpreter exits; no public API.
+_WARNED_HASH_PAIRS: set[tuple[str, str]] = set()
+
 
 SETTINGS_FINGERPRINT_PATTERN = re.compile(r"_s(?P<fp>[0-9a-f]{8})(?:_|\.)")
 
@@ -303,12 +308,14 @@ def validate_config_hash(
     current_hash = compute_config_hash(current_config)
 
     if stored_hash != current_hash:
-        if warn:
+        if warn and (stored_hash, current_hash) not in _WARNED_HASH_PAIRS:
+            _WARNED_HASH_PAIRS.add((stored_hash, current_hash))
+            separator = "=" * 70
             warning_msg = (
                 "\n"
-                "=" * 70 + "\n"
+                f"{separator}\n"
                 "WARNING: CONFIG HASH MISMATCH DETECTED\n"
-                "=" * 70 + "\n"
+                f"{separator}\n"
                 f"Stored hash:  {stored_hash}\n"
                 f"Current hash: {current_hash}\n"
                 "\n"
@@ -321,7 +328,7 @@ def validate_config_hash(
                 "  3. Re-run analysis on the new trajectories\n"
                 "\n"
                 "To recompute analysis with current config, use --recompute flag.\n"
-                "=" * 70
+                f"{separator}"
             )
             warnings.warn(warning_msg, UserWarning, stacklevel=2)
         return False
