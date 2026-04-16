@@ -6,12 +6,15 @@ the ``polyzymd compare`` subcommands (run, run-all, plot-all).
 
 from __future__ import annotations
 
-import functools
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import click
 import yaml
 from pydantic import ValidationError
+
+if TYPE_CHECKING:
+    from polyzymd.config.comparison import ComparisonConfig
 
 
 def common_compare_options(func):
@@ -22,51 +25,50 @@ def common_compare_options(func):
     Note: --recompute is NOT included because exposure uses two separate
     recompute flags (--recompute-sasa, --recompute-exposure).
     """
-
-    @click.option(
+    # Build up the decorated function directly — Click's ``@option`` decorators
+    # mutate the function's ``__click_params__`` in place, so no ``wrapper``
+    # shim is needed.  Apply in reverse order so ``-f/--file`` appears first
+    # in ``--help`` output.
+    func = click.option(
         "--debug",
         is_flag=True,
         help="Enable DEBUG logging for troubleshooting.",
-    )
-    @click.option(
+    )(func)
+    func = click.option(
         "-q",
         "--quiet",
         is_flag=True,
         help="Suppress INFO messages, show warnings/errors only.",
-    )
-    @click.option(
+    )(func)
+    func = click.option(
         "-o",
         "--output",
         "output_path",
         type=click.Path(path_type=Path),
         default=None,
         help="Save output to file. JSON comparison results are cached under comparison/.",
-    )
-    @click.option(
+    )(func)
+    func = click.option(
         "--format",
         "output_format",
         type=click.Choice(["table", "markdown", "json"]),
         default="table",
         help="Output format: table (default), markdown, or json.",
-    )
-    @click.option(
+    )(func)
+    func = click.option(
         "--eq-time",
         default=None,
         help="Override equilibration time (e.g., '10ns', '5000ps').",
-    )
-    @click.option(
+    )(func)
+    func = click.option(
         "-f",
         "--file",
         "config_file",
         type=click.Path(path_type=Path),
         default="comparison.yaml",
         help="Path to comparison.yaml config file.",
-    )
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        return func(*args, **kwargs)
-
-    return wrapper
+    )(func)
+    return func
 
 
 def load_comparison_config(config_file: Path) -> ComparisonConfig:
