@@ -566,7 +566,7 @@ class TestNewAnalysisCLI:
 
     @pytest.fixture
     def cli(self):
-        from polyzymd.cli.main import new_analysis
+        from polyzymd.cli.project import new_analysis
 
         return new_analysis
 
