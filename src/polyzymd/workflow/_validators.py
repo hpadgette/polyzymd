@@ -123,9 +123,7 @@ def safe_sbatch_value(
         prefix = (
             f"SLURM script field '{field_name}'"
             if kind == "script"
-            else f"{label} '{field_name}'"
-            if kind == "constraint"
-            else f"{field_name}"
+            else f"{label} '{field_name}'" if kind == "constraint" else f"{field_name}"
         )
         raise ValueError(f"{prefix} contains unsafe characters: {value!r}. {rule_text}")
 
