@@ -18,13 +18,13 @@ import logging
 import random
 from collections import Counter
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from openff.toolkit import Molecule
 
 if TYPE_CHECKING:
-    from polyzymd.config.schema import MonomerSpec, PolymerConfig, ReactionConfig
+    from polyzymd.config.schema import PolymerConfig, ReactionConfig
 
 LOGGER = logging.getLogger(__name__)
 
