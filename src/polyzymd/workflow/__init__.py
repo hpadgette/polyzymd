@@ -24,14 +24,12 @@ from polyzymd.workflow.daisy_chain import (
     submit_daisy_chain,
 )
 from polyzymd.workflow.slurm import (
-    JobContext,
     SlurmConfig,
     SlurmScriptGenerator,
 )
 
 __all__ = [
     # SLURM utilities
-    "JobContext",
     "SlurmConfig",
     "SlurmScriptGenerator",
     "parse_replicate_range",

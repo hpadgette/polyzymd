@@ -65,7 +65,7 @@ autodoc-pydantic's `pydantic_field` directives for Pydantic models).
 | API Page | Module | Reason |
 |----------|--------|--------|
 | `api/config.md` | `polyzymd.config.schema` | 24 Pydantic BaseModel classes |
-| `api/workflow.md` | `polyzymd.workflow.slurm` | SlurmConfig, JobContext dataclasses |
+| `api/workflow.md` | `polyzymd.workflow.slurm` | SlurmConfig dataclass |
 | `api/workflow.md` | `polyzymd.workflow.daisy_chain` | DaisyChainConfig, SubmissionResult dataclasses |
 | `api/workflow.md` | `polyzymd.workflow.analysis_slurm` | Dataclasses for analysis SLURM jobs |
 | `api/core.md` | `polyzymd.core.parameters` | SimulationParameters and related dataclasses |

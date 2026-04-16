@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Literal, Optional, Union
 
@@ -210,35 +210,6 @@ class SlurmConfig:
             )
         config_dict = presets[preset]
         return cls(email=email, **config_dict)
-
-
-@dataclass
-class JobContext:
-    """Context for job script template rendering.
-
-    Attributes:
-        job_name: SLURM job name.
-        output_file: Output file pattern (for SLURM logs).
-        scratch_dir: Directory for simulation output (trajectories, checkpoints).
-        projects_dir: Directory for scripts and logs.
-        segment_index: Current segment index.
-        replicate_num: Replicate number.
-        extra_vars: Additional template variables.
-    """
-
-    job_name: str
-    output_file: str
-    scratch_dir: str  # Where simulation data goes (trajectories, checkpoints)
-    projects_dir: str = "."  # Where scripts and logs live
-    segment_index: int = 0
-    replicate_num: int = 1
-    extra_vars: Dict = field(default_factory=dict)
-
-    # Legacy alias for backwards compatibility
-    @property
-    def working_dir(self) -> str:
-        """Alias for scratch_dir for backwards compatibility."""
-        return self.scratch_dir
 
 
 class SlurmScriptGenerator:

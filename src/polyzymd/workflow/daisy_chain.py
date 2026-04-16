@@ -26,7 +26,6 @@ from typing import Any, Dict, List, Literal, Union
 from polyzymd.config.schema import SimulationConfig
 from polyzymd.utils.replicates import parse_replicate_range, validate_replicate_range
 from polyzymd.workflow.slurm import (
-    JobContext,
     SlurmConfig,
     SlurmScriptGenerator,
 )
