@@ -19,6 +19,11 @@ if TYPE_CHECKING:
     from polyzymd.config.schema import SimulationConfig
 
 from polyzymd.builders.enzyme import EnzymeBuilder
+from polyzymd.builders.pdb_identifiers import (
+    PDBIdentifierAssigner,
+    fix_zero_indexed_residues,
+    renumber_chains_sequentially,
+)
 from polyzymd.builders.polymer import PolymerBuilder
 from polyzymd.builders.solvent import SolventBuilder, SolventComposition
 from polyzymd.builders.substrate import SubstrateBuilder
@@ -751,184 +756,38 @@ class SystemBuilder:
         return combined
 
     def _renumber_chains(self, topology: Topology) -> None:
-        """Re-number chain IDs in the topology.
+        """Legacy: assign sequential 1-indexed chain IDs to each molecule.
 
-        Note: This is the legacy method. For PDB-compliant output, use
-        _assign_pdb_identifiers() which is called by save_topology().
+        For PDB-compliant output, use :meth:`_assign_pdb_identifiers` which
+        is called by :meth:`save_topology`.
 
-        Args:
-            topology: Topology to modify.
+        Parameters
+        ----------
+        topology : Topology
+            Topology to modify in place.
         """
-        for i, mol in enumerate(topology.molecules):
-            for atom in mol.atoms:
-                atom.metadata["chain_id"] = str(i + 1)
+        renumber_chains_sequentially(topology)
 
     def _assign_pdb_identifiers(self) -> None:
         """Assign PDB-compliant chain IDs and residue numbers to the solvated topology.
 
-        This method assigns chain IDs and residue numbers based on molecule types
-        tracked during the build process. The config YAML serves as the single
-        source of truth for what each molecule represents.
+        Delegates to :class:`PDBIdentifierAssigner`. See that class's docstring
+        for the full chain convention (A=protein, B=substrate, C=polymer,
+        D+=solvent) and overflow handling.
 
-        Chain assignment uses FIXED letters regardless of component presence:
-        - Chain A: Protein (preserves original residue numbers from input PDB)
-        - Chain B: Substrate (residue 1; letter reserved even if no substrate)
-        - Chain C: Polymers (preserves per-monomer residue numbers)
-        - Chain D+: Solvent (overflow at 9999 residues per chain)
-
-        Using fixed letters ensures consistency with SystemComponentInfo and
-        AtomGroupResolver, which hardcode A=protein, B=substrate, C=polymer.
-        Without this, absent components (e.g., no substrate) would shift later
-        chain letters, causing restraints to target wrong atoms.
-
-        This ensures every atom can be uniquely identified by the tuple
-        (chain_id, residue_number, residue_name, atom_name) for downstream
-        analysis tools like MDAnalysis and PyMOL.
-
-        Raises:
-            RuntimeError: If no solvated topology exists.
+        Raises
+        ------
+        RuntimeError
+            If no solvated topology exists (call :meth:`solvate` first).
         """
         if self._solvated_topology is None:
             raise RuntimeError("No solvated topology. Call solvate() first.")
 
-        CHAIN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        mol_idx = 0
-
-        # Fixed chain letter assignments per component type.
-        # A=protein, B=substrate, C=polymer, D+=solvent — regardless of whether
-        # a component is present. This ensures downstream code (SystemComponentInfo,
-        # AtomGroupResolver, from_topology()) always sees the expected chain IDs.
-        PROTEIN_CHAIN = "A"
-        SUBSTRATE_CHAIN = "B"
-        POLYMER_CHAIN = "C"
-        SOLVENT_START_IDX = 3  # index of 'D' in CHAIN_LETTERS
-
-        # 1. Protein: Always chain A, preserve original residue numbers
-        if self._n_enzyme_molecules > 0:
-            LOGGER.debug(f"Assigning chain {PROTEIN_CHAIN} to protein")
-
-            for _ in range(self._n_enzyme_molecules):
-                mol = self._solvated_topology.molecule(mol_idx)
-                for atom in mol.atoms:
-                    atom.metadata["chain_id"] = PROTEIN_CHAIN
-                    # Ensure residue_number is a string (PDB loader may store as int)
-                    # OpenMM's addResidue(id=...) expects a string
-                    if "residue_number" in atom.metadata:
-                        atom.metadata["residue_number"] = str(atom.metadata["residue_number"])
-                mol_idx += 1
-
-        # 2. Substrate: Always chain B, residue 1
-        if self._n_substrate_molecules > 0:
-            LOGGER.debug(f"Assigning chain {SUBSTRATE_CHAIN} to substrate")
-
-            for _ in range(self._n_substrate_molecules):
-                mol = self._solvated_topology.molecule(mol_idx)
-                for atom in mol.atoms:
-                    atom.metadata["chain_id"] = SUBSTRATE_CHAIN
-                    atom.metadata["residue_number"] = "1"
-                mol_idx += 1
-
-        # 3. Polymers: Always chain C, continue residue numbering across chains
-        if self._n_polymer_chains > 0:
-            LOGGER.debug(
-                f"Assigning chain {POLYMER_CHAIN} to {self._n_polymer_chains} polymer chain(s)"
-            )
-
-            # Track residue number across all polymer chains (continue, don't restart)
-            polymer_residue_num = 1
-
-            for _ in range(self._n_polymer_chains):
-                mol = self._solvated_topology.molecule(mol_idx)
-
-                # Group atoms by their current residue_number to identify monomers
-                # Polymer molecules have per-monomer residue metadata from SDF
-                current_monomer_residue = None
-
-                for atom in mol.atoms:
-                    atom.metadata["chain_id"] = POLYMER_CHAIN
-
-                    # Check if this atom belongs to a new monomer
-                    atom_residue = atom.metadata.get("residue_number", "0")
-                    if atom_residue != current_monomer_residue:
-                        # New monomer - increment our counter
-                        if current_monomer_residue is not None:
-                            polymer_residue_num += 1
-                        current_monomer_residue = atom_residue
-
-                    # Assign the sequential residue number
-                    atom.metadata["residue_number"] = str(polymer_residue_num)
-
-                # After processing this polymer chain, increment for next chain's first monomer
-                polymer_residue_num += 1
-                mol_idx += 1
-
-        # 4. Solvent: Always starts at chain D (index 3)
-        self._assign_solvent_identifiers(
-            start_mol_idx=mol_idx,
-            start_chain_idx=SOLVENT_START_IDX,
-            chain_letters=CHAIN_LETTERS,
-        )
-
-        LOGGER.info(
-            f"PDB identifiers assigned: protein={self._n_enzyme_molecules}, "
-            f"substrate={self._n_substrate_molecules}, polymers={self._n_polymer_chains}, "
-            f"solvent molecules start at chain {CHAIN_LETTERS[SOLVENT_START_IDX]}"
-        )
-
-    def _assign_solvent_identifiers(
-        self,
-        start_mol_idx: int,
-        start_chain_idx: int,
-        chain_letters: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-        max_residue: int = 9999,
-    ) -> None:
-        """Assign chain IDs and residue numbers to solvent molecules.
-
-        Solvent molecules (water, ions, co-solvents) are numbered sequentially.
-        When residue number exceeds max_residue (9999), overflow to the next
-        chain letter and restart residue numbering at 1.
-
-        Args:
-            start_mol_idx: Index of first solvent molecule in topology.
-            start_chain_idx: Index into chain_letters for first solvent chain.
-            chain_letters: Available chain ID characters.
-            max_residue: Maximum residue number before overflow (default 9999).
-        """
-        chain_idx = start_chain_idx
-        residue_num = 1
-
-        n_solvent = self._solvated_topology.n_molecules - start_mol_idx
-        LOGGER.debug(f"Assigning identifiers to {n_solvent} solvent molecules")
-
-        for mol_idx in range(start_mol_idx, self._solvated_topology.n_molecules):
-            # Check for overflow before processing this molecule
-            if residue_num > max_residue:
-                chain_idx += 1
-                residue_num = 1
-
-                if chain_idx >= len(chain_letters):
-                    LOGGER.warning(
-                        f"Exceeded {len(chain_letters)} chain letters - cycling. "
-                        "Consider using a topology format with larger chain ID capacity."
-                    )
-                    chain_idx = chain_idx % len(chain_letters)
-
-            chain_id = chain_letters[chain_idx]
-            mol = self._solvated_topology.molecule(mol_idx)
-
-            for atom in mol.atoms:
-                atom.metadata["chain_id"] = chain_id
-                atom.metadata["residue_number"] = str(residue_num)
-
-            residue_num += 1
-
-        # Log summary
-        n_chains_used = chain_idx - start_chain_idx + 1
-        if n_chains_used > 1:
-            LOGGER.info(
-                f"Solvent required {n_chains_used} chains "
-                f"({chain_letters[start_chain_idx]}-{chain_letters[chain_idx]})"
-            )
+        PDBIdentifierAssigner(
+            n_enzyme_molecules=self._n_enzyme_molecules,
+            n_substrate_molecules=self._n_substrate_molecules,
+            n_polymer_chains=self._n_polymer_chains,
+        ).assign(self._solvated_topology)
 
     def save_topology(
         self,
@@ -1296,52 +1155,11 @@ class SystemBuilder:
     def _fix_zero_indexed_residues(self) -> None:
         """Fix 0-indexed residues in the topology for GROMACS compatibility.
 
-        GROMACS requires residue numbers to be 1-indexed. This method checks
-        all atoms in the topology and increments any 0-indexed residue numbers.
+        Delegates to :func:`polyzymd.builders.pdb_identifiers.fix_zero_indexed_residues`.
         """
         if self._interchange is None:
             return
-
-        found_zero_indexed = False
-
-        # First pass: check for 0-indexed residues
-        for molecule in self._interchange.topology.molecules:
-            for atom in molecule.atoms:
-                residue_num = atom.metadata.get("residue_number")
-                if residue_num is not None:
-                    # Handle both string and int representations
-                    if isinstance(residue_num, str):
-                        try:
-                            if int(residue_num) == 0:
-                                found_zero_indexed = True
-                                break
-                        except ValueError:
-                            pass
-                    elif residue_num == 0:
-                        found_zero_indexed = True
-                        break
-            if found_zero_indexed:
-                break
-
-        if not found_zero_indexed:
-            LOGGER.debug("No 0-indexed residues found")
-            return
-
-        # Second pass: fix 0-indexed residues
-        LOGGER.info("Fixing 0-indexed residues for GROMACS compatibility")
-        for molecule in self._interchange.topology.molecules:
-            for atom in molecule.atoms:
-                residue_num = atom.metadata.get("residue_number")
-                if residue_num is not None:
-                    if isinstance(residue_num, str):
-                        try:
-                            atom.metadata["residue_number"] = str(int(residue_num) + 1)
-                        except ValueError:
-                            pass
-                    else:
-                        atom.metadata["residue_number"] = residue_num + 1
-
-        LOGGER.info("Fixed all 0-indexed residues")
+        fix_zero_indexed_residues(self._interchange.topology)
 
     def get_component_info(self) -> "SystemComponentInfo":
         """Get system component information for atom group resolution.
