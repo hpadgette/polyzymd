@@ -47,8 +47,13 @@ class EngineSubmitRequest(BaseModel):
         Scheduler job name override.
     slurm_config : Any, optional
         Scheduler-specific config object.
-    extra : dict[str, Any], optional
-        Engine-specific metadata for submission handling.
+    pixi_env : str | None, optional
+        Pixi environment name to activate inside the submission script
+        (currently GROMACS-only). Engines that do not use pixi ignore this.
+    skip_build : bool, optional
+        When ``True``, skip system construction inside the scheduler job
+        because build artefacts already exist in ``working_dir``. Defaults
+        to ``False``.
     """
 
     replicate: int
@@ -56,7 +61,8 @@ class EngineSubmitRequest(BaseModel):
     working_dir: Path
     job_name: str | None = None
     slurm_config: Any = None
-    extra: dict[str, Any] = Field(default_factory=dict)
+    pixi_env: str | None = None
+    skip_build: bool = False
 
 
 class SimulationEngine(ABC):

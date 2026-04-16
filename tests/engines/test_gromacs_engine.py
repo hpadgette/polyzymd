@@ -420,7 +420,7 @@ class TestPrepareSubmissionPassThrough:
             config_path=tmp_path / "config.yaml",
             working_dir=working_dir,
             slurm_config=SlurmConfig(),
-            extra={"skip_build": True},
+            skip_build=True,
         )
 
         engine.prepare_submission(request)
@@ -463,7 +463,7 @@ class TestPrepareSubmissionPassThrough:
             config_path=tmp_path / "config.yaml",
             working_dir=working_dir,
             slurm_config=SlurmConfig(ntasks=1, cpus_per_task=8),
-            extra={"skip_build": True},
+            skip_build=True,
         )
 
         engine.prepare_submission(request)
@@ -506,7 +506,7 @@ class TestPrepareSubmissionPassThrough:
             config_path=tmp_path / "config.yaml",
             working_dir=working_dir,
             slurm_config=SlurmConfig(),
-            extra={"skip_build": True},
+            skip_build=True,
         )
 
         engine.prepare_submission(request)

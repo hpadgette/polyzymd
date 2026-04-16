@@ -185,8 +185,8 @@ class GromacsEngine(SimulationEngine):
         if request.slurm_config is None:
             raise ValueError("GROMACS submission requires slurm_config")
 
-        pixi_env = str(request.extra.get("pixi_env", "cuda-12-4"))
-        skip_build = bool(request.extra.get("skip_build", False))
+        pixi_env = request.pixi_env or "cuda-12-4"
+        skip_build = request.skip_build
 
         request.working_dir.mkdir(parents=True, exist_ok=True)
 

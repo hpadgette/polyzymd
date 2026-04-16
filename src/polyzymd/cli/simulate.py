@@ -1327,7 +1327,8 @@ def submit(
                 working_dir=working_dir,
                 slurm_config=slurm_config,
                 job_name=job_name,
-                extra={"pixi_env": resolved_pixi_env, "skip_build": skip_build},
+                pixi_env=resolved_pixi_env,
+                skip_build=skip_build,
             )
 
             if generate_only:

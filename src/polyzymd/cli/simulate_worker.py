@@ -747,7 +747,8 @@ def recover(
             working_dir=working_dir,
             slurm_config=slurm_config,
             job_name=job_name,
-            extra={"pixi_env": resolved_pixi_env, "skip_build": gromacs_inputs_exist},
+            pixi_env=resolved_pixi_env,
+            skip_build=gromacs_inputs_exist,
         )
 
         engine_impl = create_engine(sim_config, override="gromacs", defer_binary=True)

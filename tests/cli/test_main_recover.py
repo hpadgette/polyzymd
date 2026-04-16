@@ -1147,7 +1147,7 @@ class TestRecoverGromacsSubmit:
 
         assert result.exit_code == 0, result.output
         assert "reuse" not in result.output.lower()
-        assert captured_request["request"].extra["skip_build"] is False
+        assert captured_request["request"].skip_build is False
 
     @patch("polyzymd.workflow.daisy_chain.check_existing_slurm_jobs", return_value=[])
     @patch("polyzymd.engines.create_engine")
@@ -1214,7 +1214,7 @@ class TestRecoverGromacsSubmit:
         )
 
         assert result.exit_code == 0, result.output
-        assert captured_request["request"].extra["skip_build"] is True
+        assert captured_request["request"].skip_build is True
         assert "no equilibration mdps" in result.output.lower()
 
     @patch("polyzymd.workflow.daisy_chain.check_existing_slurm_jobs", return_value=[])
