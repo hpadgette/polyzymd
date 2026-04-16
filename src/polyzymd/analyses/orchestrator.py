@@ -1024,13 +1024,7 @@ def run_comparison(
     # 4. Compare
     results_dir = analysis_root.parent / "comparison" / analysis.name
 
-    # Resolve effective control
-    control_label = config.control
-    effective_control = (
-        control_label
-        if control_label and any(c.label == control_label for c in valid_conditions)
-        else None
-    )
+    effective_control = _resolve_effective_control(config, valid_conditions)
 
     # 5. Plot
     # Guarantee plot_settings is never None — plugins should not need
@@ -1186,13 +1180,7 @@ def run_plot_only(
     results_dir = analysis_root.parent / "comparison" / analysis.name
     comparison_result_path = analysis.comparison_result_path(results_dir)
 
-    # Resolve effective control
-    control_label = config.control
-    effective_control = (
-        control_label
-        if control_label and any(c.label == control_label for c in valid_conditions)
-        else None
-    )
+    effective_control = _resolve_effective_control(config, valid_conditions)
 
     # Guarantee plot_settings is never None
     raw_plot_settings = getattr(config, "plot_settings", None)
@@ -1313,6 +1301,33 @@ def _validate_dependencies(analyses: list[Analysis], satisfied: set[str] | None 
                 raise DependencyError(
                     f"{a.name}: declared dependency {dep!r} is not in the current run list"
                 )
+
+
+def _resolve_effective_control(
+    config: "ComparisonConfig",
+    valid_conditions: Sequence[Condition],
+) -> str | None:
+    """Return ``config.control`` if it matches a valid condition, else ``None``.
+
+    Centralises the control-resolution logic used by both :func:`run_comparison`
+    and :func:`run_plot_only` so the two paths can never drift apart.
+
+    Parameters
+    ----------
+    config : ComparisonConfig
+        The comparison config carrying the user-declared control label.
+    valid_conditions : Sequence[Condition]
+        Conditions that survived filtering and aggregation.
+
+    Returns
+    -------
+    str | None
+        The control label if present in ``valid_conditions``; otherwise ``None``.
+    """
+    control_label = config.control
+    if control_label and any(c.label == control_label for c in valid_conditions):
+        return control_label
+    return None
 
 
 def _resolve_settings(analysis: Analysis, config: "ComparisonConfig") -> Any:
