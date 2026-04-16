@@ -29,40 +29,10 @@ from openmm.unit import Quantity
 LOGGER = logging.getLogger(__name__)
 
 
-def quantity_from_dict(qdict: Dict[str, Any]) -> Quantity:
-    """Convert serialized quantity dictionary back to OpenMM Quantity.
-
-    Args:
-        qdict: Dictionary with __values__ containing value and unit.
-
-    Returns:
-        OpenMM Quantity with appropriate units.
-    """
-    value = qdict["__values__"]["value"]
-    unit_str = qdict["__values__"]["unit"]
-
-    # Handle inverse units (e.g., "/picosecond")
-    if unit_str.startswith("/"):
-        base_unit = getattr(u, unit_str[1:])
-        return value / base_unit
-
-    # Map common unit variations
-    unit_mapping = {
-        "atmosphere": u.atmospheres,
-        "atmospheres": u.atmospheres,
-        "kelvin": u.kelvin,
-        "femtosecond": u.femtoseconds,
-        "femtoseconds": u.femtoseconds,
-        "nanosecond": u.nanoseconds,
-        "nanoseconds": u.nanoseconds,
-        "picosecond": u.picoseconds,
-        "picoseconds": u.picoseconds,
-    }
-
-    if unit_str in unit_mapping:
-        return value * unit_mapping[unit_str]
-    else:
-        return value * getattr(u, unit_str)
+# Re-export for backwards compatibility — the canonical implementation now
+# lives in :mod:`polyzymd.core.parameters`. External callers that imported
+# ``quantity_from_dict`` from this module continue to work.
+from polyzymd.core.parameters import quantity_from_dict  # noqa: E402,F401
 
 
 class ContinuationManager:
@@ -319,14 +289,12 @@ class ContinuationManager:
         if self._param_dict is None:
             raise RuntimeError("Parameters not loaded. Call load_previous_state first.")
 
-        integ_raw = self._param_dict["__values__"]["integ_params"]["__values__"]
-        time_step = quantity_from_dict(integ_raw["time_step"])
+        from polyzymd.core.parameters import SimulationParameters
 
-        thermo_raw = self._param_dict["__values__"]["thermo_params"]["__values__"]
-        thermostat_raw = thermo_raw["thermostat_params"]["__values__"]
-
-        temperature = quantity_from_dict(thermostat_raw["temperature"])
-        friction_coeff = quantity_from_dict(thermostat_raw["timescale"])
+        sim_params = SimulationParameters.from_dict(self._param_dict)
+        time_step = sim_params.integ_params.time_step
+        temperature = sim_params.thermo_params.thermostat_params.temperature
+        friction_coeff = sim_params.thermo_params.thermostat_params.timescale
 
         return openmm.LangevinMiddleIntegrator(temperature, friction_coeff, time_step)
 
@@ -335,9 +303,11 @@ class ContinuationManager:
         if self._system is None or self._param_dict is None:
             raise RuntimeError("System/parameters not loaded")
 
-        thermo_raw = self._param_dict["__values__"]["thermo_params"]["__values__"]
+        from polyzymd.core.parameters import SimulationParameters
 
-        if "barostat_params" not in thermo_raw:
+        sim_params = SimulationParameters.from_dict(self._param_dict)
+        barostat_params = sim_params.thermo_params.barostat_params
+        if barostat_params is None:
             return
 
         # Check if barostat already exists
@@ -350,14 +320,13 @@ class ContinuationManager:
             LOGGER.debug("Barostat already present")
             return
 
-        barostat_raw = thermo_raw["barostat_params"]["__values__"]
-        temperature = quantity_from_dict(barostat_raw["temperature"])
-        pressure = quantity_from_dict(barostat_raw["pressure"])
-        frequency = barostat_raw.get("update_frequency", 25)
-
-        barostat = openmm.MonteCarloBarostat(pressure, temperature, frequency)
+        barostat = openmm.MonteCarloBarostat(
+            barostat_params.pressure,
+            barostat_params.temperature,
+            barostat_params.update_frequency,
+        )
         self._system.addForce(barostat)
-        LOGGER.info(f"Added barostat: {pressure} at {temperature}")
+        LOGGER.info(f"Added barostat: {barostat_params.pressure} at {barostat_params.temperature}")
 
     def _setup_reporters(
         self,
@@ -693,13 +662,14 @@ class ContinuationManager:
 
         # Update parameters for this segment
         if self._param_dict:
-            self._param_dict["__values__"]["integ_params"]["__values__"]["total_time"] = {
-                "__class__": "Quantity",
-                "__values__": {"value": duration_ns, "unit": "nanosecond"},
-            }
-            self._param_dict["__values__"]["integ_params"]["__values__"][
-                "num_samples"
-            ] = num_samples
+            from openmm import unit as openmm_unit
+
+            from polyzymd.core.parameters import SimulationParameters
+
+            sim_params = SimulationParameters.from_dict(self._param_dict)
+            sim_params.integ_params.total_time = duration_ns * openmm_unit.nanosecond
+            sim_params.integ_params.num_samples = num_samples
+            self._param_dict = sim_params.to_dict()
 
         # Add barostat if needed
         self._add_barostat_if_needed()
