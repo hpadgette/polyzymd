@@ -621,21 +621,15 @@ def build(
                             indices2 = restraint_def.atom2.resolve(omm_topology)
 
                             if len(indices1) != 1:
-                                colored_echo(
-                                    f"Error: Restraint '{r.name}' atom1 selection matched "
-                                    f"{len(indices1)} atoms (need exactly 1)",
-                                    err=True,
-                                    level=logging.ERROR,
+                                raise click.ClickException(
+                                    f"Restraint '{r.name}' atom1 selection matched "
+                                    f"{len(indices1)} atoms (need exactly 1)"
                                 )
-                                sys.exit(1)
                             if len(indices2) != 1:
-                                colored_echo(
-                                    f"Error: Restraint '{r.name}' atom2 selection matched "
-                                    f"{len(indices2)} atoms (need exactly 1)",
-                                    err=True,
-                                    level=logging.ERROR,
+                                raise click.ClickException(
+                                    f"Restraint '{r.name}' atom2 selection matched "
+                                    f"{len(indices2)} atoms (need exactly 1)"
                                 )
-                                sys.exit(1)
 
                             colored_echo(
                                 f"  - {r.name}: atom {indices1[0]} <-> atom {indices2[0]} "
@@ -646,12 +640,7 @@ def build(
                             restraint_defs.append(restraint_def)
 
                         except ValueError as e:
-                            colored_echo(
-                                f"Error: Restraint '{r.name}' invalid: {e}",
-                                err=True,
-                                level=logging.ERROR,
-                            )
-                            sys.exit(1)
+                            raise click.ClickException(f"Restraint '{r.name}' invalid: {e}") from e
 
                     # Apply all validated restraints to the system
                     if restraint_defs:
@@ -684,36 +673,20 @@ def build(
                 )
 
     except PydanticValidationError as e:
-        colored_echo("Configuration error:", err=True, level=logging.ERROR)
+        lines = ["Configuration error:"]
         for error in e.errors():
             loc = " → ".join(str(x) for x in error["loc"])
-            colored_echo(f"  {loc}: {error['msg']}", err=True, level=logging.ERROR)
-        sys.exit(1)
+            lines.append(f"  {loc}: {error['msg']}")
+        raise click.ClickException("\n".join(lines)) from e
 
     except FileNotFoundError as e:
-        colored_echo(f"File not found: {e}", err=True, level=logging.ERROR)
-        sys.exit(1)
+        raise click.ClickException(f"File not found: {e}") from e
 
     except ValueError as e:
-        colored_echo(f"Validation error: {e}", err=True, level=logging.ERROR)
-        sys.exit(1)
+        raise click.ClickException(f"Validation error: {e}") from e
 
     except NotImplementedError as e:
-        colored_echo(f"Not yet supported: {e}", err=True, level=logging.ERROR)
-        sys.exit(1)
-
-    except Exception as e:
-        colored_echo(f"Unexpected error: {e}", err=True, level=logging.ERROR)
-        colored_echo(
-            "This may be a bug. Re-run with --verbose for details.",
-            err=True,
-            level=logging.ERROR,
-        )
-        if LOGGER.level == logging.DEBUG:
-            import traceback
-
-            traceback.print_exc()
-        sys.exit(1)
+        raise click.ClickException(f"Not yet supported: {e}") from e
 
 
 # =============================================================================
@@ -932,32 +905,20 @@ def run(
             )
 
     except PydanticValidationError as e:
-        colored_echo("Configuration error:", err=True, level=logging.ERROR)
+        lines = ["Configuration error:"]
         for error in e.errors():
             loc = " → ".join(str(x) for x in error["loc"])
-            colored_echo(f"  {loc}: {error['msg']}", err=True, level=logging.ERROR)
-        sys.exit(1)
+            lines.append(f"  {loc}: {error['msg']}")
+        raise click.ClickException("\n".join(lines)) from e
 
     except FileNotFoundError as e:
-        colored_echo(f"File not found: {e}", err=True, level=logging.ERROR)
-        sys.exit(1)
+        raise click.ClickException(f"File not found: {e}") from e
 
     except ValueError as e:
-        colored_echo(f"Validation error: {e}", err=True, level=logging.ERROR)
-        sys.exit(1)
+        raise click.ClickException(f"Validation error: {e}") from e
 
     except (RuntimeError, OSError) as e:
-        colored_echo(f"Unexpected error: {e}", err=True, level=logging.ERROR)
-        colored_echo(
-            "This may be a bug. Re-run with --verbose for details.",
-            err=True,
-            level=logging.ERROR,
-        )
-        if LOGGER.level == logging.DEBUG:
-            import traceback
-
-            traceback.print_exc()
-        sys.exit(1)
+        raise click.ClickException(f"Unexpected error: {e}") from e
 
 
 def _run_gromacs_impl(
@@ -1044,18 +1005,14 @@ def _run_gromacs_impl(
         colored_echo(f"Output directory: {gromacs_dir}", phase="export")
 
     except GromacsError as e:
-        colored_echo(f"\nGROMACS simulation failed: {e}", err=True, level=logging.ERROR)
-        colored_echo(f"Check log files in: {gromacs_dir}", err=True, level=logging.ERROR)
-        sys.exit(1)
+        raise click.ClickException(
+            f"GROMACS simulation failed: {e}\nCheck log files in: {gromacs_dir}"
+        ) from e
 
     except FileNotFoundError as e:
-        colored_echo(f"\nError: {e}", err=True, level=logging.ERROR)
-        colored_echo(
-            "Ensure GROMACS is installed and in your PATH, or use --gmx-path.",
-            err=True,
-            level=logging.ERROR,
-        )
-        sys.exit(1)
+        raise click.ClickException(
+            f"{e}\nEnsure GROMACS is installed and in your PATH, or use --gmx-path."
+        ) from e
 
 
 def _run_openmm_impl(
@@ -1608,12 +1565,7 @@ def submit(
             colored_echo("Monitor with: squeue -u $USER", phase="workflow")
 
     except (FileNotFoundError, ValueError, RuntimeError, OSError) as e:
-        colored_echo(f"Submission failed: {e}", err=True, level=logging.ERROR)
-        if LOGGER.level == logging.DEBUG:
-            import traceback
-
-            traceback.print_exc()
-        sys.exit(1)
+        raise click.ClickException(f"Submission failed: {e}") from e
 
 
 # =============================================================================
@@ -2060,8 +2012,7 @@ def status(config: str) -> None:
     try:
         sim_config = SimulationConfig.from_yaml(config)
     except (FileNotFoundError, yaml.YAMLError, ValidationError, ValueError) as e:
-        click.echo(click.style(f"Error: Failed to load config: {e}", fg="red"), err=True)
-        sys.exit(1)
+        raise click.ClickException(f"Failed to load config: {e}") from e
 
     engine_name = _resolve_engine_name(sim_config, override=None)
     engine_inst = create_engine(sim_config, override=engine_name, defer_binary=True)
@@ -2090,7 +2041,7 @@ def status(config: str) -> None:
             f"  Expected pattern: {sim_config._format_run_directory_name(1).rsplit('1', 1)[0]}*"
         )
         click.echo(f"  In: {sim_config.output.effective_scratch_directory}")
-        sys.exit(0)
+        return
 
     # Header
     click.echo()
@@ -2230,11 +2181,9 @@ def validate(config: str) -> None:
                 colored_echo(f"  - {r.name} ({r.type.value}): {status}")
 
     except FileNotFoundError as e:
-        click.echo(click.style(f"Error: {e}", fg="red"), err=True)
-        sys.exit(1)
+        raise click.ClickException(f"File not found: {e}") from e
     except (yaml.YAMLError, ValidationError, ValueError) as e:
-        click.echo(click.style(f"Validation failed: {e}", fg="red"), err=True)
-        sys.exit(1)
+        raise click.ClickException(f"Validation failed: {e}") from e
 
 
 # =============================================================================
@@ -2273,12 +2222,8 @@ def init(name: str) -> None:
 
     # Check if directory already exists
     if project_dir.exists():
-        click.echo(
-            click.style(f"Error: Directory '{name}' already exists.", fg="red"),
-            err=True,
-        )
         colored_echo("Choose a different name or remove the existing directory.")
-        sys.exit(1)
+        raise click.ClickException(f"Directory '{name}' already exists.")
 
     try:
         # Create directory structure
@@ -2383,8 +2328,7 @@ def init(name: str) -> None:
         # directory regardless of what went wrong
         if project_dir.exists():
             shutil.rmtree(project_dir)
-        click.echo(click.style(f"Error creating project: {e}", fg="red"), err=True)
-        sys.exit(1)
+        raise click.ClickException(f"Error creating project: {e}") from e
 
 
 # =============================================================================
@@ -2595,8 +2539,7 @@ def recover(
     try:
         sim_config = SimulationConfig.from_yaml(config)
     except (FileNotFoundError, yaml.YAMLError, ValidationError, ValueError) as e:
-        colored_echo(f"Failed to load config: {e}", err=True, phase="workflow", level=logging.ERROR)
-        sys.exit(1)
+        raise click.ClickException(f"Failed to load config: {e}") from e
 
     engine_name = _resolve_engine_name(sim_config, override=engine)
     engine_impl = create_engine(sim_config, override=engine_name, defer_binary=True)
@@ -2607,13 +2550,7 @@ def recover(
         working_dir = engine_impl.get_engine_working_directory(sim_config, replicate)
 
     if not working_dir.exists():
-        colored_echo(
-            f"Working directory not found: {working_dir}",
-            err=True,
-            phase="workflow",
-            level=logging.ERROR,
-        )
-        sys.exit(1)
+        raise click.ClickException(f"Working directory not found: {working_dir}")
 
     # Calculate progress metadata from config
     prod = sim_config.simulation_phases.production
@@ -2682,15 +2619,11 @@ def recover(
         existing = check_existing_slurm_jobs(job_name)
         if existing:
             ids = ", ".join(existing)
-            colored_echo(
+            raise click.ClickException(
                 f"Replicate {replicate} already has RUNNING/PENDING SLURM "
                 f"job(s): {ids} (job name '{job_name}'). "
-                "Use --force to submit anyway.",
-                err=True,
-                phase="workflow",
-                level=logging.ERROR,
+                "Use --force to submit anyway."
             )
-            sys.exit(1)
 
     if engine_name == "gromacs":
         import shutil
@@ -2774,13 +2707,7 @@ def recover(
             colored_echo(f"Submitted: {result.stdout.strip()}", phase="workflow")
             colored_echo("Monitor with: squeue -u $USER", phase="workflow")
         else:
-            colored_echo(
-                f"Submission failed: {result.stderr.strip()}",
-                err=True,
-                phase="workflow",
-                level=logging.ERROR,
-            )
-            sys.exit(1)
+            raise click.ClickException(f"Submission failed: {result.stderr.strip()}")
     else:
         # OpenMM recovery path
         slurm_config = SlurmConfig.from_preset(preset)
@@ -2855,13 +2782,7 @@ def recover(
             colored_echo(f"Submitted: {result.stdout.strip()}", phase="workflow")
             colored_echo("Monitor with: squeue -u $USER", phase="workflow")
         else:
-            colored_echo(
-                f"Submission failed: {result.stderr.strip()}",
-                err=True,
-                phase="workflow",
-                level=logging.ERROR,
-            )
-            sys.exit(1)
+            raise click.ClickException(f"Submission failed: {result.stderr.strip()}")
 
 
 def _find_topology_pdb(working_dir: Path) -> Path:
