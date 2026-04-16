@@ -1373,26 +1373,28 @@ class SimulationRunner:
             SimulationStatus,
             _update_or_append_segment,
             load_progress,
+            progress_lock,
             save_progress,
         )
 
-        progress = load_progress(self._working_dir)
-        if progress is None:
-            LOGGER.warning("No progress file found — skipping segment-started write")
-            return
+        with progress_lock(self._working_dir):
+            progress = load_progress(self._working_dir)
+            if progress is None:
+                LOGGER.warning("No progress file found — skipping segment-started write")
+                return
 
-        record = SegmentRecord(
-            index=segment_index,
-            steps_completed=0,
-            steps_requested=total_steps,
-            samples_written=0,
-            status=SegmentStatus.RUNNING,
-        )
+            record = SegmentRecord(
+                index=segment_index,
+                steps_completed=0,
+                steps_requested=total_steps,
+                samples_written=0,
+                status=SegmentStatus.RUNNING,
+            )
 
-        _update_or_append_segment(progress, record)
-        progress.status = SimulationStatus.RUNNING
+            _update_or_append_segment(progress, record)
+            progress.status = SimulationStatus.RUNNING
 
-        save_progress(self._working_dir, progress)
+            save_progress(self._working_dir, progress)
         LOGGER.info(f"Marked segment {segment_index} as RUNNING in progress file")
 
     def _update_progress_running(
@@ -1421,25 +1423,27 @@ class SimulationRunner:
             SimulationStatus,
             _update_or_append_segment,
             load_progress,
+            progress_lock,
             save_progress,
         )
 
-        progress = load_progress(self._working_dir)
-        if progress is None:
-            return
+        with progress_lock(self._working_dir):
+            progress = load_progress(self._working_dir)
+            if progress is None:
+                return
 
-        # Find and update the existing RUNNING record
-        for seg in progress.segments:
-            if seg.index == segment_index and seg.status == SegmentStatus.RUNNING:
-                seg.steps_completed = steps_done
-                seg.duration_ns = (steps_done * timestep_fs) / 1e6
-                break
-        else:
-            # No RUNNING record found — shouldn't happen, but be safe
-            return
+            # Find and update the existing RUNNING record
+            for seg in progress.segments:
+                if seg.index == segment_index and seg.status == SegmentStatus.RUNNING:
+                    seg.steps_completed = steps_done
+                    seg.duration_ns = (steps_done * timestep_fs) / 1e6
+                    break
+            else:
+                # No RUNNING record found — shouldn't happen, but be safe
+                return
 
-        progress.status = SimulationStatus.RUNNING
-        save_progress(self._working_dir, progress)
+            progress.status = SimulationStatus.RUNNING
+            save_progress(self._working_dir, progress)
         LOGGER.debug(f"Updated running progress: segment {segment_index}, {steps_done} steps")
 
     def _update_progress_completed(
@@ -1472,33 +1476,35 @@ class SimulationRunner:
             _now_iso,
             _update_or_append_segment,
             load_progress,
+            progress_lock,
             save_progress,
         )
 
-        progress = load_progress(self._working_dir)
-        if progress is None:
-            LOGGER.warning("No progress file found — skipping progress update")
-            return
+        with progress_lock(self._working_dir):
+            progress = load_progress(self._working_dir)
+            if progress is None:
+                LOGGER.warning("No progress file found — skipping progress update")
+                return
 
-        record = SegmentRecord(
-            index=segment_index,
-            steps_completed=total_steps,
-            steps_requested=total_steps,
-            samples_written=num_samples,
-            status=SegmentStatus.COMPLETED,
-            duration_ns=duration_ns,
-        )
-        record.finished_at = _now_iso()
+            record = SegmentRecord(
+                index=segment_index,
+                steps_completed=total_steps,
+                steps_requested=total_steps,
+                samples_written=num_samples,
+                status=SegmentStatus.COMPLETED,
+                duration_ns=duration_ns,
+            )
+            record.finished_at = _now_iso()
 
-        _update_or_append_segment(progress, record)
+            _update_or_append_segment(progress, record)
 
-        # Update overall status
-        if progress.is_complete:
-            progress.status = SimulationStatus.COMPLETED
-        else:
-            progress.status = SimulationStatus.RUNNING
+            # Update overall status
+            if progress.is_complete:
+                progress.status = SimulationStatus.COMPLETED
+            else:
+                progress.status = SimulationStatus.RUNNING
 
-        save_progress(self._working_dir, progress)
+            save_progress(self._working_dir, progress)
         LOGGER.info(
             f"Progress updated: {progress.total_steps_completed}/"
             f"{progress.total_steps_requested} steps "
@@ -1534,30 +1540,32 @@ class SimulationRunner:
             SimulationStatus,
             _update_or_append_segment,
             load_progress,
+            progress_lock,
             save_progress,
         )
 
-        progress = load_progress(self._working_dir)
-        if progress is None:
-            LOGGER.warning("No progress file found — skipping progress update")
-            return
+        with progress_lock(self._working_dir):
+            progress = load_progress(self._working_dir)
+            if progress is None:
+                LOGGER.warning("No progress file found — skipping progress update")
+                return
 
-        # Calculate actual duration completed
-        actual_duration_ns = (steps_done * timestep_fs) / 1e6
+            # Calculate actual duration completed
+            actual_duration_ns = (steps_done * timestep_fs) / 1e6
 
-        record = SegmentRecord(
-            index=segment_index,
-            steps_completed=steps_done,
-            steps_requested=total_steps,
-            samples_written=0,  # Interrupted — samples may be partial
-            status=SegmentStatus.INTERRUPTED,
-            duration_ns=actual_duration_ns,
-        )
+            record = SegmentRecord(
+                index=segment_index,
+                steps_completed=steps_done,
+                steps_requested=total_steps,
+                samples_written=0,  # Interrupted — samples may be partial
+                status=SegmentStatus.INTERRUPTED,
+                duration_ns=actual_duration_ns,
+            )
 
-        _update_or_append_segment(progress, record)
-        progress.status = SimulationStatus.INTERRUPTED
+            _update_or_append_segment(progress, record)
+            progress.status = SimulationStatus.INTERRUPTED
 
-        save_progress(self._working_dir, progress)
+            save_progress(self._working_dir, progress)
         LOGGER.info(
             f"Progress updated (interrupted): {steps_done}/{total_steps} steps "
             f"in segment {segment_index}"

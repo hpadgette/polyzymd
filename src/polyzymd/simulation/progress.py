@@ -19,12 +19,20 @@ import logging
 import os
 import re
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List
 
 from pydantic import BaseModel, Field
+
+try:
+    import fcntl  # POSIX-only
+
+    _HAS_FCNTL = True
+except ImportError:  # pragma: no cover - non-POSIX
+    _HAS_FCNTL = False
 
 LOGGER = logging.getLogger(__name__)
 
@@ -269,6 +277,58 @@ def _now_iso() -> str:
 def _progress_path(working_dir: Path) -> Path:
     """Return the path to the progress file."""
     return working_dir / PROGRESS_FILENAME
+
+
+def _progress_lock_path(working_dir: Path) -> Path:
+    """Return the path to the progress lock sidecar file."""
+    return working_dir / (PROGRESS_FILENAME + ".lock")
+
+
+@contextmanager
+def progress_lock(working_dir: str | Path) -> Iterator[None]:
+    """Serialize read-modify-write access to ``progress.json``.
+
+    Acquires an exclusive advisory ``flock`` on a sidecar lock file
+    (``progress.json.lock``) so that concurrent writers — e.g. a resubmitted
+    SLURM job that starts before the previous one has fully exited, or an
+    external ``check-progress`` inspector — cannot interleave a
+    ``load_progress`` → mutate → ``save_progress`` sequence and drop
+    updates.
+
+    The lock is advisory (``fcntl.flock``) and only effective between
+    cooperating processes that also acquire it. On non-POSIX platforms
+    where ``fcntl`` is unavailable, this contextmanager is a no-op.
+
+    Parameters
+    ----------
+    working_dir : str or Path
+        Simulation working directory.
+
+    Yields
+    ------
+    None
+        Control returns to the caller while the lock is held; the lock is
+        released automatically on context exit (including on exceptions).
+    """
+    working_dir = Path(working_dir)
+    working_dir.mkdir(parents=True, exist_ok=True)
+
+    if not _HAS_FCNTL:
+        yield
+        return
+
+    lock_path = _progress_lock_path(working_dir)
+    # Open with O_CREAT so the lock file is created on first use; keep the
+    # descriptor for the lifetime of the context to hold the flock.
+    fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 def load_progress(working_dir: str | Path) -> SimulationProgress | None:
