@@ -1,0 +1,81 @@
+# Opus 4.7 Refactor — Per-Module Todo Index
+
+> **Branch:** `opus-4.7-refactor` (off `dev` @ 753c849)
+> **Source:** [FINDINGS.md](../FINDINGS.md) (12 passes, 3,147 lines) + [SYNTHESIS.md](../SYNTHESIS.md)
+> **Rubric:** [MASTER_PLAN.md](../MASTER_PLAN.md) — 6 axes × 5★
+
+## How to Use
+
+Each pass has its own todo doc. Work one module at a time; pause for user
+approval between modules. Every change lands as an **atomic conventional
+commit** (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`).
+
+Prime a subagent's context by handing it the relevant `NN-*.md` file plus the
+referenced sections of `FINDINGS.md`.
+
+## Execution Order (Dependency-Aware)
+
+BLOCKERs from Tier 0 first (architectural correctness), then Tier 1 MAJORs
+grouped by module, then Tier 2 cross-cutting patterns, then Tier 3 housekeeping.
+
+| # | Doc | Scope | Rubric | Blockers | Major | Est. Commits |
+|---|-----|-------|--------|----------|-------|--------------|
+| 01 | [01-core.md](01-core.md) | `core/`, delete `analysis/` | 3.83★ | 0 | 2 | 4–6 |
+| 02 | [02-config.md](02-config.md) | `config/` | 3.50★ | 0 | 3 | 5–7 |
+| 03 | [03-cli.md](03-cli.md) | `cli/` (3,295 LOC main.py) | **2.40★** | 0 | 4 | 8–12 |
+| 04 | [04-engines.md](04-engines.md) | `engines/`, move `_run_initial_segment` | 2.83★ | **1** | 3 | 6–8 |
+| 05 | [05-builders.md](05-builders.md) | `builders/` (SystemBuilder 1,403 LOC) | 2.67★ | **1** | 4 | 7–10 |
+| 06 | [06-simulation.md](06-simulation.md) | `simulation/` (runner+continuation dup) | 3.00★ | **3** | 2 | 8–10 |
+| 07 | [07-workflow.md](07-workflow.md) | `workflow/` (shell-injection validators) | 3.00★ | **1** | 4 | 6–9 |
+| 08 | [08-analyses-foundations.md](08-analyses-foundations.md) | `analyses/{base,orchestrator,stats,shared}` | 4.17★ | **1** | 3 | 6–8 |
+| 09 | [09-analyses-simpler.md](09-analyses-simpler.md) | rmsf/catalytic_triad/sec_struct/rg | 4.00★ | 0 | 3 | 5–7 |
+| 10 | [10-analyses-complex.md](10-analyses-complex.md) | contacts/hbonds/bridging/affinity/BFE/sasa | 3.67★ | 0 | 4 | 10–14 |
+| 11 | [11-exporters-utils.md](11-exporters-utils.md) | `exporters/gromacs.py` 2,384 LOC, `utils/` | 3.00★ | 0 | 3 | 5–7 |
+| 12 | [12-documentation.md](12-documentation.md) | `docs/` Sphinx + MyST | 3.83★ | 0 | 2 | 4–6 |
+| 13 | [13-cross-cutting.md](13-cross-cutting.md) | AGENTS.md pattern library, CI gates, typing | — | 0 | 3 | 3–5 |
+
+**Total estimated commits:** 77–109
+
+## Tier 0 BLOCKERs (do first within each module)
+
+1. **Pass 4** — `_run_initial_segment` lives in `cli/main.py` but belongs in `simulation/runner.py` (architecture inversion)
+2. **Pass 5** — `random.seed(seed)` in polymer builder leaks to global RNG (reproducibility hazard)
+3. **Pass 6** — `runner.py` (1607) + `continuation.py` (906) duplicate ~260 LOC of production loop
+4. **Pass 6** — Triplicated `{"__class__", "__values__"}` hand-rolled schema (use `model_dump_json`)
+5. **Pass 6** — `progress.json` read-modify-write races without `fcntl.flock`
+6. **Pass 7** — Four drifted shell-injection validators (security correctness)
+7. **Pass 8** — `config_hash.py` L307–325 implicit-string-concat precedence bug
+
+## Verification Gates
+
+After each module:
+
+```bash
+pixi run -e build ruff check src/
+pixi run -e build black src/ --check
+pixi run -e build pytest tests/<module>/ -v
+pixi run -e build mypy src/polyzymd/<module>  # if applicable
+```
+
+After docs changes:
+
+```bash
+pixi run -e build make -C docs clean html 2>&1 | grep -E "(WARNING|ERROR|build succeeded)"
+# MUST show only "build succeeded." — zero warnings
+```
+
+## Progress Tracker
+
+- [ ] Pass 1 — core
+- [ ] Pass 2 — config
+- [ ] Pass 3 — cli
+- [ ] Pass 4 — engines
+- [ ] Pass 5 — builders
+- [ ] Pass 6 — simulation
+- [ ] Pass 7 — workflow
+- [ ] Pass 8 — analyses foundations
+- [ ] Pass 9 — analyses simpler
+- [ ] Pass 10 — analyses complex
+- [ ] Pass 11 — exporters + utils
+- [ ] Pass 12 — documentation
+- [ ] Pass 13 — cross-cutting
