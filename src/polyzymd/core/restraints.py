@@ -1,8 +1,29 @@
-"""
-Restraint definitions and application for OpenMM systems.
+"""Restraint definitions and application for OpenMM systems.
 
-This module provides classes for defining and applying various types
-of restraints (flat-bottom, harmonic, etc.) to OpenMM simulations.
+This module provides classes for defining and applying various types of
+restraints (flat-bottom, harmonic, etc.) to OpenMM simulations.
+
+Selection syntax
+----------------
+
+:class:`AtomSelection` accepts a **subset** of MDAnalysis selection strings
+parsed by a lightweight in-module tokenizer (not MDAnalysis itself, to keep
+the core free of an MDAnalysis dependency at restraint-build time). The
+subset is documented in full on :func:`_parse_selection` and supports:
+
+* ``resid N`` — 1-indexed residue number (matches PDB/PyMOL display)
+* ``resname XXX`` — residue name
+* ``name XXX`` — atom name
+* ``index N`` — 0-indexed OpenMM atom index
+* ``pdbindex N`` — 1-indexed PDB serial (auto-converted)
+* ``and`` / ``or`` — set intersection / union
+* ``(`` / ``)`` — grouping
+
+Higher-level MDAnalysis constructs such as ``around``, ``byres``, ``same
+segid as ...``, regular expressions, and arithmetic comparisons
+(``resid 10:20``) are **not** supported. If you need those, resolve atom
+indices upstream via MDAnalysis and pass them directly instead of a
+selection string.
 """
 
 from __future__ import annotations
