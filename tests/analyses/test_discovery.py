@@ -270,8 +270,12 @@ class TestDiscoveryRobustness:
             for record in caplog.records
         )
 
-    def test_discovery_reraises_unknown_import_error(self):
-        """Unknown import failures should be re-raised during discovery."""
+    def test_discovery_warns_and_skips_unknown_import_error(self, caplog):
+        """Unknown import failures should be logged as warnings and skipped.
+
+        A single broken plugin should not take down CLI discovery — the
+        traceback is still logged via exc_info so contributors can debug.
+        """
         from polyzymd.analyses.discovery import _discover_plugins
 
         walked = [(None, "polyzymd.analyses.fake_unknown_dep", True)]
@@ -287,6 +291,14 @@ class TestDiscoveryRobustness:
         with (
             patch("pkgutil.walk_packages", return_value=walked),
             patch("importlib.import_module", side_effect=_import_side_effect),
+            caplog.at_level("WARNING", logger="polyzymd.analyses"),
         ):
-            with pytest.raises(ModuleNotFoundError, match="totally_missing_pkg"):
-                _discover_plugins()
+            registry, aliases = _discover_plugins()
+
+        assert registry == {}
+        assert aliases == {}
+        assert any(
+            "Failed to import analysis module polyzymd.analyses.fake_unknown_dep" in record.message
+            and "skipping" in record.message.lower()
+            for record in caplog.records
+        )

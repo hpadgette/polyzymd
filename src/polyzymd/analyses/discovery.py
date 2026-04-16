@@ -147,13 +147,15 @@ def _discover_plugins() -> tuple[dict[str, type["Analysis"]], dict[str, str]]:
                     failing_module,
                 )
             else:
-                logger.error(
-                    "Failed to import analysis module %s: %s",
+                # Warn and skip rather than aborting discovery: a single
+                # broken plugin should not take down the whole CLI. The
+                # traceback is logged so the contributor can still debug.
+                logger.warning(
+                    "Failed to import analysis module %s: %s — skipping.",
                     modname,
                     exc,
                     exc_info=True,
                 )
-                raise
             continue
 
         for attr_name in dir(module):
