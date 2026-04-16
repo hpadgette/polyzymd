@@ -25,6 +25,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from polyzymd import __version__
+from polyzymd.analyses.base import JSONPersistenceMixin
 
 
 class BindingPreferenceComparisonEntry(BaseModel):
@@ -262,7 +263,7 @@ class ContactsANOVASummary(BaseModel):
     significant: bool
 
 
-class ContactsComparisonResult(BaseModel):
+class ContactsComparisonResult(JSONPersistenceMixin, BaseModel):
     """Complete contacts comparison analysis result.
 
     This is the main output from ``ContactsAnalysis.compare()``.
@@ -352,41 +353,6 @@ class ContactsComparisonResult(BaseModel):
     equilibration_time: str
     created_at: datetime
     polyzymd_version: str = __version__
-
-    def save(self, path: Path | str) -> Path:
-        """Save result to JSON file.
-
-        Parameters
-        ----------
-        path : Path or str
-            Output path
-
-        Returns
-        -------
-        Path
-            Path to saved file
-        """
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.model_dump_json(indent=2))
-        return path
-
-    @classmethod
-    def load(cls, path: Path | str) -> "ContactsComparisonResult":
-        """Load result from JSON file.
-
-        Parameters
-        ----------
-        path : Path or str
-            Path to JSON file
-
-        Returns
-        -------
-        ContactsComparisonResult
-            Loaded result
-        """
-        path = Path(path)
-        return cls.model_validate_json(path.read_text())
 
     def get_condition(self, label: str) -> ContactsConditionSummary:
         """Get a condition by label.

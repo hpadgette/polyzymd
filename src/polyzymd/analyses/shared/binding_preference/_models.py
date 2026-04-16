@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+from polyzymd.analyses.base import JSONPersistenceMixin
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +214,7 @@ class BindingPreferenceEntry(BaseModel):
     )
 
 
-class BindingPreferenceResult(BaseModel):
+class BindingPreferenceResult(JSONPersistenceMixin, BaseModel):
     """Complete binding preference analysis result.
 
     Provides enrichment-normalized metrics for polymer-protein
@@ -402,27 +403,11 @@ class BindingPreferenceResult(BaseModel):
         """Get list of protein groups in this result."""
         return sorted({e.protein_group for e in self.entries})
 
-    def save(self, path: str | Path) -> None:
-        """Save to JSON file."""
-        Path(path).write_text(json.dumps(self.model_dump(), indent=2))
+    def save(self, path: str | Path) -> Path:
+        """Save to JSON file; also emits a log entry."""
+        result = JSONPersistenceMixin.save(self, path)
         logger.info(f"Saved binding preference result to {path}")
-
-    @classmethod
-    def load(cls, path: str | Path) -> "BindingPreferenceResult":
-        """Load from JSON file.
-
-        Parameters
-        ----------
-        path : str or Path
-            Path to JSON file
-
-        Returns
-        -------
-        BindingPreferenceResult
-            Loaded result
-        """
-        data = json.loads(Path(path).read_text())
-        return cls.model_validate(data)
+        return result
 
 
 class AggregatedBindingPreferenceEntry(BaseModel):
@@ -496,7 +481,7 @@ class AggregatedBindingPreferenceEntry(BaseModel):
     )
 
 
-class AggregatedBindingPreferenceResult(BaseModel):
+class AggregatedBindingPreferenceResult(JSONPersistenceMixin, BaseModel):
     """Binding preference aggregated across replicates.
 
     Contains mean ± SEM for all metrics across multiple replicates.
@@ -579,16 +564,11 @@ class AggregatedBindingPreferenceResult(BaseModel):
         """Get list of protein groups."""
         return sorted({e.protein_group for e in self.entries})
 
-    def save(self, path: str | Path) -> None:
-        """Save to JSON file."""
-        Path(path).write_text(json.dumps(self.model_dump(), indent=2))
+    def save(self, path: str | Path) -> Path:
+        """Save to JSON file; also emits a log entry."""
+        result = JSONPersistenceMixin.save(self, path)
         logger.info(f"Saved aggregated binding preference to {path}")
-
-    @classmethod
-    def load(cls, path: str | Path) -> "AggregatedBindingPreferenceResult":
-        """Load from JSON file."""
-        data = json.loads(Path(path).read_text())
-        return cls.model_validate(data)
+        return result
 
 
 class SystemCoverageEntry(BaseModel):
@@ -816,7 +796,7 @@ class PartitionCoverageResult(BaseModel):
         return [e.partition_element for e in self.entries]
 
 
-class SystemCoverageResult(BaseModel):
+class SystemCoverageResult(JSONPersistenceMixin, BaseModel):
     """System-level coverage analysis with proper partition structure.
 
     This result uses partitions to ensure mathematically valid enrichment
@@ -987,33 +967,17 @@ class SystemCoverageResult(BaseModel):
         """
         return self.user_defined_partitions.get(partition_name)
 
-    def save(self, path: str | Path) -> None:
-        """Save to JSON file.
+    def save(self, path: str | Path) -> Path:
+        """Save to JSON file; also emits a log entry.
 
         Parameters
         ----------
         path : str or Path
             Output path for JSON file
         """
-        Path(path).write_text(json.dumps(self.model_dump(), indent=2))
+        result = JSONPersistenceMixin.save(self, path)
         logger.info(f"Saved system coverage result to {path}")
-
-    @classmethod
-    def load(cls, path: str | Path) -> "SystemCoverageResult":
-        """Load from JSON file.
-
-        Parameters
-        ----------
-        path : str or Path
-            Path to JSON file
-
-        Returns
-        -------
-        SystemCoverageResult
-            Loaded result
-        """
-        data = json.loads(Path(path).read_text())
-        return cls.model_validate(data)
+        return result
 
 
 class PartitionBindingEntry(BaseModel):
@@ -1172,7 +1136,7 @@ class PartitionBindingResult(BaseModel):
         return [e.partition_element for e in self.entries]
 
 
-class PolymerBindingPreferenceResult(BaseModel):
+class PolymerBindingPreferenceResult(JSONPersistenceMixin, BaseModel):
     """Per-polymer binding preference using proper partition structure.
 
     This result stores binding preference for ALL polymer types, with each
@@ -1331,16 +1295,11 @@ class PolymerBindingPreferenceResult(BaseModel):
         """Get list of user-defined partition names."""
         return sorted(self.user_defined_partitions.keys())
 
-    def save(self, path: str | Path) -> None:
-        """Save to JSON file."""
-        Path(path).write_text(json.dumps(self.model_dump(), indent=2))
+    def save(self, path: str | Path) -> Path:
+        """Save to JSON file; also emits a log entry."""
+        result = JSONPersistenceMixin.save(self, path)
         logger.info(f"Saved polymer binding preference result to {path}")
-
-    @classmethod
-    def load(cls, path: str | Path) -> "PolymerBindingPreferenceResult":
-        """Load from JSON file."""
-        data = json.loads(Path(path).read_text())
-        return cls.model_validate(data)
+        return result
 
 
 class AggregatedPartitionBindingEntry(BaseModel):
@@ -1641,7 +1600,7 @@ class AggregatedPartitionCoverageResult(BaseModel):
         return [e.partition_element for e in self.entries]
 
 
-class AggregatedSystemCoverageResult(BaseModel):
+class AggregatedSystemCoverageResult(JSONPersistenceMixin, BaseModel):
     """System coverage aggregated across replicates (schema v2).
 
     Contains aggregated partition coverages with mean ± SEM statistics
@@ -1731,13 +1690,8 @@ class AggregatedSystemCoverageResult(BaseModel):
         """Get list of custom group names."""
         return sorted(self.custom_group_coverages.keys())
 
-    def save(self, path: str | Path) -> None:
-        """Save to JSON file."""
-        Path(path).write_text(json.dumps(self.model_dump(), indent=2))
+    def save(self, path: str | Path) -> Path:
+        """Save to JSON file; also emits a log entry."""
+        result = JSONPersistenceMixin.save(self, path)
         logger.info(f"Saved aggregated system coverage to {path}")
-
-    @classmethod
-    def load(cls, path: str | Path) -> "AggregatedSystemCoverageResult":
-        """Load from JSON file."""
-        data = json.loads(Path(path).read_text())
-        return cls.model_validate(data)
+        return result

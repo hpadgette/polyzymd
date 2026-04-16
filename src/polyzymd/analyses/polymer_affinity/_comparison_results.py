@@ -70,6 +70,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from polyzymd import __version__
+from polyzymd.analyses.base import JSONPersistenceMixin
 
 
 class AffinityScoreEntry(BaseModel):
@@ -319,7 +320,7 @@ class AffinityScorePairwiseEntry(BaseModel):
     significant: bool = False
 
 
-class PolymerAffinityScoreResult(BaseModel):
+class PolymerAffinityScoreResult(JSONPersistenceMixin, BaseModel):
     """Complete polymer affinity score comparison result.
 
     This is the main output from ``PolymerAffinityAnalysis.compare()``.
@@ -390,41 +391,6 @@ class PolymerAffinityScoreResult(BaseModel):
     equilibration_time: str = ""
     created_at: datetime = Field(default_factory=datetime.now)
     polyzymd_version: str = Field(default_factory=lambda: __version__)
-
-    def save(self, path: Path | str) -> Path:
-        """Save result to JSON file.
-
-        Parameters
-        ----------
-        path : Path or str
-            Output path.
-
-        Returns
-        -------
-        Path
-            Path to the saved file.
-        """
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.model_dump_json(indent=2))
-        return path
-
-    @classmethod
-    def load(cls, path: Path | str) -> "PolymerAffinityScoreResult":
-        """Load result from JSON file.
-
-        Parameters
-        ----------
-        path : Path or str
-            Path to JSON file.
-
-        Returns
-        -------
-        PolymerAffinityScoreResult
-            Loaded result.
-        """
-        path = Path(path)
-        return cls.model_validate_json(path.read_text())
 
     def get_condition(self, label: str) -> AffinityScoreConditionSummary | None:
         """Look up a condition summary by label.

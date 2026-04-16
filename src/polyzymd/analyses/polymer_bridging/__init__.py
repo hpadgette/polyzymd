@@ -63,6 +63,7 @@ from polyzymd.analyses.base import (
     ComparisonResult,
     Condition,
     ConditionSummary,
+    JSONPersistenceMixin,
     MetricValue,
     PairwiseResult,
     PlotContext,
@@ -181,7 +182,7 @@ class PolymerBridgingSettings(BaseModel):
         return v
 
 
-class PolymerBridgingReplicateResult(BaseModel):
+class PolymerBridgingReplicateResult(JSONPersistenceMixin, BaseModel):
     """Per-replicate oligomer bridging summary.
 
     Contains both the primary scalar metrics (multisite fraction, mean
@@ -252,18 +253,8 @@ class PolymerBridgingReplicateResult(BaseModel):
     )
     fragment_signature_probabilities: dict[str, float] = Field(default_factory=dict)
 
-    def save(self, path: Path | str) -> Path:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.model_dump_json(indent=2))
-        return path
 
-    @classmethod
-    def load(cls, path: Path | str) -> "PolymerBridgingReplicateResult":
-        return cls.model_validate_json(Path(path).read_text())
-
-
-class PolymerBridgingAggregatedResult(BaseModel):
+class PolymerBridgingAggregatedResult(JSONPersistenceMixin, BaseModel):
     """Aggregated oligomer bridging result for one condition.
 
     Contains cross-replicate mean +/- SEM for all metrics and
@@ -347,16 +338,6 @@ class PolymerBridgingAggregatedResult(BaseModel):
     fragment_signature_probabilities_per_replicate: dict[str, list[float]] = Field(
         default_factory=dict
     )
-
-    def save(self, path: Path | str) -> Path:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.model_dump_json(indent=2))
-        return path
-
-    @classmethod
-    def load(cls, path: Path | str) -> "PolymerBridgingAggregatedResult":
-        return cls.model_validate_json(Path(path).read_text())
 
 
 class PolymerBridgingAnalysis(Analysis):
