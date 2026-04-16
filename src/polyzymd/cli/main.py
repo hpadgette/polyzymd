@@ -1052,7 +1052,9 @@ def _run_openmm_impl(
     working_dir = sim_config.get_working_directory(replicate)
 
     colored_echo(f"Building and running OpenMM in {working_dir}", phase="simulation")
-    _run_initial_segment(
+    from polyzymd.simulation.runner import run_initial_segment
+
+    run_initial_segment(
         sim_config=sim_config,
         working_dir=working_dir,
         replicate=replicate,
@@ -1791,7 +1793,9 @@ def run_segment(
     try:
         if seg_idx == 0 and not progress.segments:
             # ---- FIRST RUN: build, equilibrate, run segment 0 ----
-            _run_initial_segment(
+            from polyzymd.simulation.runner import run_initial_segment
+
+            run_initial_segment(
                 sim_config=sim_config,
                 working_dir=working_dir,
                 replicate=replicate,
@@ -1834,199 +1838,6 @@ def run_segment(
 
             traceback.print_exc()
         sys.exit(1)
-
-
-def _run_initial_segment(
-    sim_config: "SimulationConfig",
-    working_dir: Path,
-    replicate: int,
-    skip_build: bool,
-    duration_ns: float,
-    num_samples: int,
-    timestep_fs: float,
-    report_interval: int | None = None,
-    checkpoint_interval_s: float = 60.0,
-) -> None:
-    """Build system, equilibrate, and run the first production segment.
-
-    Parameters
-    ----------
-    sim_config : SimulationConfig
-        Validated simulation configuration.
-    working_dir : Path
-        Working directory for output.
-    replicate : int
-        Replicate number.
-    skip_build : bool
-        If True, load pre-built system from disk.
-    duration_ns : float
-        Production segment duration in nanoseconds.
-    num_samples : int
-        Number of trajectory frames to save.
-    timestep_fs : float
-        Integration timestep in femtoseconds.
-    report_interval : int or None
-        Fixed reporter interval in steps. Overrides per-segment
-        interval calculation when provided.
-    checkpoint_interval_s : float
-        Wall-time interval in seconds between restart checkpoints.
-    """
-    from polyzymd.simulation.runner import SimulationRunner
-
-    temperature = sim_config.thermodynamics.temperature
-    pressure = sim_config.thermodynamics.pressure
-
-    if not skip_build:
-        from polyzymd.builders.system_builder import SystemBuilder
-
-        colored_echo(f"Building system for replicate {replicate}...", phase="build")
-        builder = SystemBuilder.from_config(sim_config)
-        builder.build_from_config(
-            config=sim_config,
-            working_dir=working_dir,
-            polymer_seed=replicate,
-        )
-
-        colored_echo("Extracting OpenMM components...", phase="build")
-        omm_topology, omm_system, omm_positions = builder.get_openmm_components()
-
-        # Apply restraints if configured
-        if sim_config.restraints:
-            from polyzymd.core.restraints import RestraintFactory, apply_restraints
-
-            colored_echo(f"Applying {len(sim_config.restraints)} restraint(s)...", phase="build")
-            restraint_defs = []
-            for r in sim_config.restraints:
-                if not r.enabled:
-                    continue
-                restraint_def = RestraintFactory.from_config(r.model_dump())
-                restraint_defs.append(restraint_def)
-            if restraint_defs:
-                apply_restraints(restraint_defs, omm_topology, omm_system)
-                colored_echo(f"Applied {len(restraint_defs)} restraint(s)", phase="build")
-    else:
-        from openmm import XmlSerializer
-        from openmm.app import PDBFile
-
-        colored_echo("Loading pre-built system...", phase="simulation")
-        pdb_path = working_dir / "solvated_system.pdb"
-        system_path = working_dir / "system.xml"
-        if not pdb_path.exists() or not system_path.exists():
-            raise FileNotFoundError(
-                f"Pre-built system not found in {working_dir}. "
-                "Run 'polyzymd build' first or remove --skip-build."
-            )
-        pdb = PDBFile(str(pdb_path))
-        omm_topology = pdb.topology
-        omm_positions = pdb.positions
-        with open(system_path, "r") as f:
-            omm_system = XmlSerializer.deserialize(f.read())
-
-    # Create runner
-    runner = SimulationRunner(
-        topology=omm_topology,
-        system=omm_system,
-        positions=omm_positions,
-        working_dir=working_dir,
-    )
-
-    # ------------------------------------------------------------------
-    # Fast-path: skip minimize + equilibration when recovering a job that
-    # already completed equilibration but was interrupted before starting
-    # production.  Without this, the runner would re-run all equilibration
-    # stages (or worse, rebuild the system with a different atom count).
-    # ------------------------------------------------------------------
-    if skip_build:
-        from polyzymd.simulation.progress import load_progress
-
-        progress = load_progress(working_dir)
-        if progress is not None and progress.equilibration_complete:
-            phases = sim_config.simulation_phases
-            eq_stages_cfg = phases.equilibration_stages
-            last_idx = len(eq_stages_cfg) - 1
-            last_name = eq_stages_cfg[last_idx].name
-
-            colored_echo(
-                f"Equilibration already complete "
-                f"({progress.num_eq_stages_completed} stage(s)) "
-                "— skipping minimize + equilibrate, jumping to production",
-                phase="simulation",
-            )
-            runner._load_eq_stage_state(last_idx, last_name)
-
-            colored_echo(
-                f"Running production segment 0: {duration_ns:.3f} ns, {num_samples} frames...",
-                phase="simulation",
-            )
-            runner.run_production(
-                temperature=temperature,
-                duration_ns=duration_ns,
-                num_samples=num_samples,
-                timestep_fs=timestep_fs,
-                pressure=pressure,
-                segment_index=0,
-                report_interval=report_interval,
-                checkpoint_interval_s=checkpoint_interval_s,
-            )
-            return
-
-    # Minimize
-    colored_echo("Running energy minimization...", phase="simulation")
-    runner.minimize()
-
-    # Equilibrate
-    phases = sim_config.simulation_phases
-    eq_duration = phases.total_equilibration_duration
-    colored_echo(f"Running staged equilibration: {eq_duration:.3f} ns...", phase="simulation")
-    eq_result = runner.run_equilibration(temperature=temperature, config=phases)
-
-    # Save equilibration progress so a resubmitted job knows eq is done
-    from datetime import datetime, timezone
-
-    from polyzymd.simulation.progress import (
-        EquilibrationStageRecord,
-        SegmentStatus,
-        save_progress,
-    )
-    from polyzymd.simulation.progress import (
-        load_progress as _load_progress,
-    )
-
-    progress = _load_progress(working_dir)
-    if progress is not None:
-        eq_stages = []
-        if eq_result.get("type") == "staged_equilibration":
-            now_iso = datetime.now(timezone.utc).isoformat()
-            for stage_info in eq_result.get("stages", []):
-                eq_stages.append(
-                    EquilibrationStageRecord(
-                        index=stage_info["stage_index"],
-                        name=stage_info["stage_name"],
-                        status=SegmentStatus.COMPLETED,
-                        duration_ns=stage_info["duration_ns"],
-                        ensemble=stage_info.get("ensemble", "NVT"),
-                        finished_at=now_iso,
-                    )
-                )
-        progress.equilibration_stages = eq_stages
-        save_progress(working_dir, progress)
-        colored_echo(f"Saved equilibration progress ({len(eq_stages)} stages)", phase="simulation")
-
-    # Run first production segment
-    colored_echo(
-        f"Running production segment 0: {duration_ns:.3f} ns, {num_samples} frames...",
-        phase="simulation",
-    )
-    runner.run_production(
-        temperature=temperature,
-        duration_ns=duration_ns,
-        num_samples=num_samples,
-        timestep_fs=timestep_fs,
-        pressure=pressure,
-        segment_index=0,
-        report_interval=report_interval,
-        checkpoint_interval_s=checkpoint_interval_s,
-    )
 
 
 def _run_continuation_segment(

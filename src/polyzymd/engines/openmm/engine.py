@@ -54,10 +54,10 @@ class OpenMMEngine(SimulationEngine):
         skip_build : bool, optional
             Whether to skip build and reuse existing artifacts.
         """
-        from polyzymd.cli.main import _run_initial_segment
+        from polyzymd.simulation.runner import run_initial_segment
 
         prod = self._config.simulation_phases.production
-        _run_initial_segment(
+        run_initial_segment(
             sim_config=self._config,
             working_dir=working_dir,
             replicate=replicate,

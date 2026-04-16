@@ -542,12 +542,12 @@ class TestRecoverSkipBuild:
 
 
 # ---------------------------------------------------------------------------
-# _run_initial_segment: equilibration skip when skip_build + eq complete
+# run_initial_segment: equilibration skip when skip_build + eq complete
 # ---------------------------------------------------------------------------
 
 
 class TestRunInitialSegmentEquilibrationSkip:
-    """_run_initial_segment skips minimize + equilibrate when appropriate."""
+    """run_initial_segment skips minimize + equilibrate when appropriate."""
 
     def _make_progress_with_eq(self, working_dir, n_stages=3):
         """Create a progress.json with completed equilibration stages."""
@@ -610,7 +610,7 @@ class TestRunInitialSegmentEquilibrationSkip:
     @patch("polyzymd.simulation.runner.SimulationRunner")
     def test_skips_equilibration_when_complete(self, MockRunner, tmp_path):
         """With skip_build=True and equilibration complete, skip minimize + eq."""
-        from polyzymd.cli.main import _run_initial_segment
+        from polyzymd.simulation.runner import run_initial_segment
 
         # Set up filesystem state
         self._make_progress_with_eq(tmp_path, n_stages=3)
@@ -642,7 +642,7 @@ class TestRunInitialSegmentEquilibrationSkip:
                 "openmm.app": MagicMock(PDBFile=mock_pdb_class),
             },
         ):
-            _run_initial_segment(
+            run_initial_segment(
                 sim_config=sim_config,
                 working_dir=tmp_path,
                 replicate=1,
@@ -669,7 +669,7 @@ class TestRunInitialSegmentEquilibrationSkip:
     @patch("polyzymd.simulation.runner.SimulationRunner")
     def test_runs_equilibration_when_eq_not_complete(self, MockRunner, tmp_path):
         """With skip_build=True but no eq stages recorded, run full pipeline."""
-        from polyzymd.cli.main import _run_initial_segment
+        from polyzymd.simulation.runner import run_initial_segment
         from polyzymd.simulation.progress import (
             SimulationProgress,
             SimulationStatus,
@@ -712,7 +712,7 @@ class TestRunInitialSegmentEquilibrationSkip:
                 "openmm.app": MagicMock(PDBFile=mock_pdb_class),
             },
         ):
-            _run_initial_segment(
+            run_initial_segment(
                 sim_config=sim_config,
                 working_dir=tmp_path,
                 replicate=1,
@@ -740,9 +740,9 @@ class TestRunInitialSegmentEquilibrationSkip:
         """
         import inspect
 
-        from polyzymd.cli.main import _run_initial_segment
+        from polyzymd.simulation.runner import run_initial_segment
 
-        source = inspect.getsource(_run_initial_segment)
+        source = inspect.getsource(run_initial_segment)
         # The fast-path block must be inside ``if skip_build:``
         assert "if skip_build:" in source
         # And it must check equilibration_complete before jumping to production
@@ -844,9 +844,9 @@ class TestBuildDryRunGromacs:
             cli, ["build", "-c", str(config_file), "--dry-run", "--gromacs", "-r", "1"]
         )
         assert result.exit_code == 0, result.output
-        assert "{projects_dir}" not in result.output, (
-            "Output path must be interpolated, not literal {projects_dir}"
-        )
+        assert (
+            "{projects_dir}" not in result.output
+        ), "Output path must be interpolated, not literal {projects_dir}"
         assert str(tmp_path / "projects") in result.output
 
 
