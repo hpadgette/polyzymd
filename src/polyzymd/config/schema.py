@@ -15,7 +15,11 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from polyzymd.core.restraint_types import RestraintType
+
 LOGGER = logging.getLogger(__name__)
+
+__all__ = ["RestraintType"]
 
 
 class ChargeMethod(str, Enum):
@@ -66,15 +70,6 @@ class BarostatType(str, Enum):
 
     MONTE_CARLO = "MC"
     MONTE_CARLO_ANISOTROPIC = "MCA"
-
-
-class RestraintType(str, Enum):
-    """Types of restraints that can be applied."""
-
-    FLAT_BOTTOM = "flat_bottom"
-    HARMONIC = "harmonic"
-    UPPER_WALL = "upper_wall"
-    LOWER_WALL = "lower_wall"
 
 
 # =============================================================================

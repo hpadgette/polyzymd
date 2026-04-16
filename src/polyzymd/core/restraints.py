@@ -30,35 +30,26 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import Any
 
 from openmm import CustomBondForce, HarmonicBondForce, System
 from openmm.app import Topology as OpenMMTopology
 from openmm.unit import Quantity, angstrom, kilojoule_per_mole, nanometer
 
+from polyzymd.core.restraint_types import RestraintType
+
 logger = logging.getLogger(__name__)
 
 
-class RestraintType(str, Enum):
-    """Types of restraints that can be applied.
-
-    ``FLAT_BOTTOM`` and ``UPPER_WALL`` share the same underlying potential —
-    they are intentional aliases that differ only in user-facing intent:
-
-    * ``FLAT_BOTTOM`` names the *shape* of the potential (zero below ``r0``,
-      harmonic above). Use this when thinking about the energy surface.
-    * ``UPPER_WALL`` names the *constraint intent* (prevent the distance
-      from exceeding ``r0``). Use this in configs where readability matters.
-
-    ``LOWER_WALL`` is the mirror image and is a distinct force — it is
-    zero above ``r0`` and harmonic below.
-    """
-
-    FLAT_BOTTOM = "flat_bottom"
-    HARMONIC = "harmonic"
-    UPPER_WALL = "upper_wall"
-    LOWER_WALL = "lower_wall"
+# Re-exported so existing ``from polyzymd.core.restraints import RestraintType``
+# imports keep working after the enum moved to :mod:`core.restraint_types`.
+__all__ = [
+    "AtomSelection",
+    "RestraintDefinition",
+    "RestraintFactory",
+    "RestraintType",
+    "apply_restraints",
+]
 
 
 @dataclass
