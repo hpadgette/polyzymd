@@ -1266,6 +1266,76 @@ def reconcile_status_with_slurm(hpc_dir: Path) -> dict[str, Any]:
     }
 
 
+def _handle_submission_failure(
+    exc: BaseException,
+    submitted_job_ids: list[str],
+    submission_error_path: Path,
+    failure_log_message: str,
+) -> None:
+    """Cancel tracked jobs and persist a submission-error sidecar.
+
+    Shared failure handler for :func:`submit_analysis_graph` and
+    :func:`submit_analysis_graph_with_arrays`. Attempts to ``scancel`` every
+    job ID that was successfully submitted before the exception, logs a
+    summary of the cancellation outcome using ``failure_log_message`` (which
+    must be a printf-style template accepting two ``%d`` arguments: the
+    number of successfully cancelled jobs and the total tracked count), and
+    writes a JSON sidecar describing the failure to ``submission_error_path``.
+
+    Parameters
+    ----------
+    exc
+        The exception that triggered the rollback. Its string form is embedded
+        in the sidecar and inspected for ``_SBATCH_PARSE_FAILURE_MARKER`` to
+        extract any raw ``sbatch`` stdout.
+    submitted_job_ids
+        Job IDs that were successfully submitted prior to the failure.
+    submission_error_path
+        Path where the JSON error payload should be written.
+    failure_log_message
+        Printf-style template for the rollback summary log line.
+
+    Notes
+    -----
+    The caller is responsible for re-raising the exception; this helper
+    never suppresses ``exc``.
+    """
+    cancel_results: dict[str, dict[str, Any]] = {}
+    if submitted_job_ids:
+        cancel_results = _cancel_jobs(submitted_job_ids)
+    cancelled_count = sum(
+        1 for result in cancel_results.values() if result.get("cancelled") is True
+    )
+    LOGGER.warning(failure_log_message, cancelled_count, len(submitted_job_ids))
+    if _SBATCH_PARSE_FAILURE_MARKER in str(exc):
+        LOGGER.warning(
+            "Submission failed while parsing sbatch output; one or more jobs may not have "
+            "been tracked for rollback"
+        )
+
+    raw_sbatch_stdout: str | None = None
+    if _SBATCH_PARSE_FAILURE_MARKER in str(exc):
+        marker = "Raw stdout:"
+        if marker in str(exc):
+            raw_sbatch_stdout = str(exc).split(marker, maxsplit=1)[1].strip()
+
+    error_payload = {
+        "error": str(exc),
+        "cancelled_job_ids": submitted_job_ids,
+        "cancellation_results": cancel_results,
+        "raw_sbatch_stdout": raw_sbatch_stdout,
+        "timestamp": _utc_now(),
+    }
+    try:
+        submission_error_path.write_text(json.dumps(error_payload, indent=2))
+    except (OSError, TypeError, ValueError) as sidecar_exc:
+        LOGGER.warning(
+            "Failed to write submission error sidecar at %s: %s",
+            submission_error_path,
+            sidecar_exc,
+        )
+
+
 def submit_analysis_graph(
     manifest: AnalysisJobManifest,
     resources: AnalysisSlurmResources,
@@ -1337,44 +1407,12 @@ def submit_analysis_graph(
             finalizer_job_id = _submit_sbatch(finalize_script, dependency=aggregate_dependency)
             submitted_job_ids.append(finalizer_job_id)
     except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
-        cancel_results: dict[str, dict[str, Any]] = {}
-        if submitted_job_ids:
-            cancel_results = _cancel_jobs(submitted_job_ids)
-        cancelled_count = sum(
-            1 for result in cancel_results.values() if result.get("cancelled") is True
-        )
-        LOGGER.warning(
+        _handle_submission_failure(
+            exc,
+            submitted_job_ids,
+            submission_error_path,
             "Analysis DAG submission failed and cancellation succeeded for %d/%d tracked jobs",
-            cancelled_count,
-            len(submitted_job_ids),
         )
-        if _SBATCH_PARSE_FAILURE_MARKER in str(exc):
-            LOGGER.warning(
-                "Submission failed while parsing sbatch output; one or more jobs may not have "
-                "been tracked for rollback"
-            )
-
-        raw_sbatch_stdout: str | None = None
-        if _SBATCH_PARSE_FAILURE_MARKER in str(exc):
-            marker = "Raw stdout:"
-            if marker in str(exc):
-                raw_sbatch_stdout = str(exc).split(marker, maxsplit=1)[1].strip()
-
-        error_payload = {
-            "error": str(exc),
-            "cancelled_job_ids": submitted_job_ids,
-            "cancellation_results": cancel_results,
-            "raw_sbatch_stdout": raw_sbatch_stdout,
-            "timestamp": _utc_now(),
-        }
-        try:
-            submission_error_path.write_text(json.dumps(error_payload, indent=2))
-        except (OSError, TypeError, ValueError) as sidecar_exc:
-            LOGGER.warning(
-                "Failed to write submission error sidecar at %s: %s",
-                submission_error_path,
-                sidecar_exc,
-            )
         raise
 
     graph = SubmittedJobGraph(
@@ -1445,44 +1483,13 @@ def submit_analysis_graph_with_arrays(
         finalizer_job_id = _submit_sbatch(finalize_script, dependency=aggregate_dependency)
         submitted_job_ids.append(finalizer_job_id)
     except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
-        cancel_results: dict[str, dict[str, Any]] = {}
-        if submitted_job_ids:
-            cancel_results = _cancel_jobs(submitted_job_ids)
-        cancelled_count = sum(
-            1 for result in cancel_results.values() if result.get("cancelled") is True
+        _handle_submission_failure(
+            exc,
+            submitted_job_ids,
+            submission_error_path,
+            "Analysis DAG array submission failed and cancellation succeeded for %d/%d "
+            "tracked jobs",
         )
-        LOGGER.warning(
-            "Analysis DAG array submission failed and cancellation succeeded for %d/%d tracked jobs",
-            cancelled_count,
-            len(submitted_job_ids),
-        )
-        if _SBATCH_PARSE_FAILURE_MARKER in str(exc):
-            LOGGER.warning(
-                "Submission failed while parsing sbatch output; one or more jobs may not have "
-                "been tracked for rollback"
-            )
-
-        raw_sbatch_stdout: str | None = None
-        if _SBATCH_PARSE_FAILURE_MARKER in str(exc):
-            marker = "Raw stdout:"
-            if marker in str(exc):
-                raw_sbatch_stdout = str(exc).split(marker, maxsplit=1)[1].strip()
-
-        error_payload = {
-            "error": str(exc),
-            "cancelled_job_ids": submitted_job_ids,
-            "cancellation_results": cancel_results,
-            "raw_sbatch_stdout": raw_sbatch_stdout,
-            "timestamp": _utc_now(),
-        }
-        try:
-            submission_error_path.write_text(json.dumps(error_payload, indent=2))
-        except (OSError, TypeError, ValueError) as sidecar_exc:
-            LOGGER.warning(
-                "Failed to write submission error sidecar at %s: %s",
-                submission_error_path,
-                sidecar_exc,
-            )
         raise
 
     graph = SubmittedJobGraph(
