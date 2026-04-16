@@ -21,19 +21,33 @@
 ### NIT
 - Engine factory should raise `ValueError` with available engine names, not `KeyError`.
 
-## Commit Plan
+## Commit Plan — Landed
 
-1. `refactor(simulation): move _run_initial_segment from cli to runner` **[BLOCKER]**
-2. `chore(engines): delete speculative bias.py and NotImplementedError hooks`
-3. `chore(engines): delete unused engines/restraints.py (third hierarchy)`
-4. `refactor(engines): remove EngineSubmitRequest.extra escape hatch`
-5. `refactor(engines): externalize SLURM bash template to Jinja2`
-6. `refactor(engines): promote underscore-private helpers used by workflow`
+| # | SHA | Finding | Title |
+|---|-----|---------|-------|
+| 1 | `6b56d7a` | B1 | `refactor(simulation): move _run_initial_segment from cli to runner` (landed pre-Pass 3) |
+| 2 | `0555240` | M3 | `chore(engines): delete unused engines/restraints.py` |
+| 3 | `88584bd` | M1 | `chore(engines): delete speculative enhanced-sampling scaffolding` (bias.py + 4 NotImplementedError hooks + test file) |
+| 4 | `1aa21f9` | M2 | `refactor(engines): replace EngineSubmitRequest.extra with typed fields` (`pixi_env`, `skip_build`) |
+| 5 | `7bf6016` | m1 | `refactor(engines): externalize GROMACS SLURM job template` (to `templates/slurm_job.sh.template` via `importlib.resources`; Jinja2 rejected — bash `${VAR}` + `{{SLURM_*}}` escapes would be risky; `str.format()` suffices) |
+
+## Dismissed / Already Satisfied
+
+- **m2** (Workflow imports underscore-private engine helpers) — OBSOLETE. grep confirms `workflow/` and `simulation/` do not import any underscore-private helpers from `polyzymd.engines`.
+- **m3** (Too many required ABC hooks) — addressed in #3 above: deleting the four enhanced-sampling `NotImplementedError` hooks substantially trimmed the `SimulationEngine` ABC surface area. Remaining hooks are genuinely required by current backends.
+- **NIT** (factory should raise `ValueError`) — already satisfied: `get_engine_class` at `engines/__init__.py:34` raises `ValueError(f"Unknown engine: {name!r}. Available: openmm, gromacs")`.
+
+## Impact
+
+- `engines/base.py`: 327 → 204 LOC (−38%)
+- `engines/gromacs/slurm.py`: 776 → 525 LOC (−32%) with 249-LOC external template gaining syntax highlighting
+- 2 speculative modules deleted (`bias.py`, `restraints.py`) + 1 speculative test file
+- `EngineSubmitRequest` API: untyped `extra: dict[str, Any]` → typed `pixi_env: str | None` + `skip_build: bool`
 
 ## Verification
 
 ```bash
-pixi run -e build pytest tests/simulation/ tests/cli/ tests/workflow/ -v
-pixi run -e build grep -rn "_run_initial_segment" src/ tests/
-# Should only find the new location in simulation/runner.py and callers
+pixi run -e build pytest tests/ -q     # 2102 passed, 6 skipped
+pixi run -e build ruff check src/      # clean
+pixi run -e build black --check src/   # clean
 ```

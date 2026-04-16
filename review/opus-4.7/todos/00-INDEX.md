@@ -69,7 +69,7 @@ pixi run -e build make -C docs clean html 2>&1 | grep -E "(WARNING|ERROR|build s
 - [x] Pass 1 — core (5 commits, ending `60c3293`)
 - [x] Pass 2 — config (13 commits, ending `8a0e6b8`)
 - [x] Pass 3 — cli (9 commits, ending `b122540`; main.py 3,295→257 LOC, −92%)
-- [ ] Pass 4 — engines (BLOCKER already landed as `6b56d7a`)
+- [x] Pass 4 — engines (4 commits `0555240`…`7bf6016`; B1 landed pre-Pass-3 as `6b56d7a`; m2/m3/NIT dismissed as obsolete or already-satisfied)
 - [ ] Pass 5 — builders (BLOCKER landed as `54f6314`)
 - [ ] Pass 6 — simulation (BLOCKERs landed: `687fd55`, `89181ee`, `6b56d7a`, `64b3e13`, `3e59acb`)
 - [ ] Pass 7 — workflow (BLOCKER landed as `ba14e0d`)
