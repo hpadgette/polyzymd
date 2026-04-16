@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
 from polyzymd.core.branding import FULL_CREDIT_LINE, SHORT_CREDIT_LINE
 
@@ -1520,7 +1520,7 @@ class GromacsExporter:
         if prefix is None:
             prefix = self._generate_prefix()
 
-        result: Dict[str, any] = {}
+        result: Dict[str, Any] = {}
 
         # Step 1: Export coordinates and topology via Interchange
         logger.info("Exporting coordinates and topology...")
@@ -1953,7 +1953,7 @@ class GromacsExporter:
 
         return "_".join(parts) if parts else "system"
 
-    def _log_summary(self, result: Dict[str, any], output_dir: Path) -> None:
+    def _log_summary(self, result: Dict[str, Any], output_dir: Path) -> None:
         """Log summary of generated files."""
         logger.info("")
         logger.info("=" * 60)
