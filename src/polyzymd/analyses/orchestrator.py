@@ -253,13 +253,17 @@ def aggregate_condition_from_disk(
             f"{type(e).__name__}: {e}"
         ) from e
     _check_compute_result(aggregated, "aggregate", analysis.name)
-    try:
-        analysis.save_result(aggregated, agg_result_path)
-    except OSError as save_err:
-        raise AggregationError(
-            f"{analysis.name}: failed to save aggregated result for "
-            f"condition='{condition.label}': {save_err}"
-        ) from save_err
+    # Idempotent fallback save: skip if the plugin's aggregate() already wrote
+    # the canonical artifact (e.g. with richer sidecar data). Matches the
+    # guard in run_single_condition (see below).
+    if not agg_result_path.exists():
+        try:
+            analysis.save_result(aggregated, agg_result_path)
+        except OSError as save_err:
+            raise AggregationError(
+                f"{analysis.name}: failed to save aggregated result for "
+                f"condition='{condition.label}': {save_err}"
+            ) from save_err
     return aggregated
 
 
