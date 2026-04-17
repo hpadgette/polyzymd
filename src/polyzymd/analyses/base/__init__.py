@@ -32,8 +32,8 @@ and ``aggregate()`` to disk.  Simple plugins can rely on this fallback.
 Plugins that need equilibration-aware caching or custom filenames should
 save explicitly (see ``rmsf/`` for the pattern).
 
-Package Layout
---------------
+**Package Layout**
+
 This package is split into private submodules for maintainability:
 
 - ``_mixins``   — :class:`JSONPersistenceMixin` for Pydantic JSON I/O.
