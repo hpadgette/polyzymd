@@ -42,6 +42,7 @@ Interpretation guidance for experimental analysis workflows.
 
 Analysis System Concepts <analysis_concepts>
 Architecture <architecture>
+Analysis Plugin Design <analysis_plugin_design>
 Residue Assignment and Chain Conventions <residue_assignment>
 Colored Logging <colored_logging>
 ```
