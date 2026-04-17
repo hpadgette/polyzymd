@@ -33,6 +33,4 @@ Contributing to PolyzyMD <contributing>
 Set Up a Contributor Environment <setup>
 Packaging and Distribution Notes <packaging>
 Extend the Analysis Framework <extending_analyses>
-Comparison Logic in an Analysis Plugin <extending_comparators>
-Plotting in an Analysis Plugin <extending_plotters>
 ```
