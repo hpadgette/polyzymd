@@ -1,0 +1,10 @@
+{
+  "case": "near_pathological",
+  "g_direct": 141.31638014991094,
+  "g_fft": 141.316380149911,
+  "n_eff_fft": 70.76320515280548,
+  "n_samples": 10000,
+  "phi": 0.98,
+  "seed": 20260416,
+  "true_g_reference_only": 98.99999999999991
+}

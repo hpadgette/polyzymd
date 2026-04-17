@@ -1,0 +1,12 @@
+{
+  "case": "strong",
+  "method": "integration",
+  "n_independent": 303,
+  "n_samples": 5000,
+  "phi": 0.9,
+  "seed": 20260416,
+  "statistical_inefficiency": 16.44772199354078,
+  "tau": 7.723860996770391,
+  "tau_unit": "frames",
+  "warning": null
+}

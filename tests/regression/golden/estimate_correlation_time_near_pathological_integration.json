@@ -1,0 +1,12 @@
+{
+  "case": "near_pathological",
+  "method": "integration",
+  "n_independent": 70,
+  "n_samples": 10000,
+  "phi": 0.98,
+  "seed": 20260416,
+  "statistical_inefficiency": 142.31428130128637,
+  "tau": 70.65714065064319,
+  "tau_unit": "frames",
+  "warning": null
+}

@@ -1,0 +1,12 @@
+{
+  "case": "mild",
+  "method": "first_zero",
+  "n_independent": 153,
+  "n_samples": 2000,
+  "phi": 0.5,
+  "seed": 20260416,
+  "statistical_inefficiency": 13.0,
+  "tau": 6.0,
+  "tau_unit": "frames",
+  "warning": null
+}

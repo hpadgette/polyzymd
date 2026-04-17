@@ -1,0 +1,12 @@
+{
+  "case": "strong",
+  "method": "first_zero",
+  "n_independent": 90,
+  "n_samples": 5000,
+  "phi": 0.9,
+  "seed": 20260416,
+  "statistical_inefficiency": 55.0,
+  "tau": 27.0,
+  "tau_unit": "frames",
+  "warning": null
+}

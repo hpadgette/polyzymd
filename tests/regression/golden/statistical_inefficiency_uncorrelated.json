@@ -1,0 +1,10 @@
+{
+  "case": "uncorrelated",
+  "g_direct": 1.0,
+  "g_fft": 1.0,
+  "n_eff_fft": 2000.0,
+  "n_samples": 2000,
+  "phi": 0.0,
+  "seed": 20260416,
+  "true_g_reference_only": 1.0
+}

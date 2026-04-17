@@ -1,0 +1,12 @@
+{
+  "case": "near_pathological",
+  "method": "exponential_fit",
+  "n_independent": 28,
+  "n_samples": 10000,
+  "phi": 0.98,
+  "seed": 20260416,
+  "statistical_inefficiency": 350.7917452219124,
+  "tau": 174.8958726109562,
+  "tau_unit": "frames",
+  "warning": null
+}

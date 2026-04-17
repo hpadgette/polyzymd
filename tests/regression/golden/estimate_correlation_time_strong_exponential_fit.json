@@ -1,0 +1,12 @@
+{
+  "case": "strong",
+  "method": "exponential_fit",
+  "n_independent": 390,
+  "n_samples": 5000,
+  "phi": 0.9,
+  "seed": 20260416,
+  "statistical_inefficiency": 12.80841881596906,
+  "tau": 5.90420940798453,
+  "tau_unit": "frames",
+  "warning": null
+}
