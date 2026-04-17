@@ -249,20 +249,18 @@ preserve plugin self-containment:
 These decisions are documented here so future reviewers understand the
 tradeoff was considered and made deliberately.
 
-## MetricType System (Autocorrelation Handling)
+## Autocorrelation Handling
 
-This section is a planned future enhancement and is not implemented in the
-current codebase.
+Autocorrelation and effective-sample-size correction for time-series metrics
+is handled via **pymbar** (`pymbar.timeseries.statistical_inefficiency`,
+`detect_equilibration`, `subsample_correlated_data`). Plugins that need
+autocorrelation-aware uncertainty should use `pymbar.timeseries` directly
+rather than inventing ad-hoc estimators.
 
-Based on LiveCoMS best practices (Grossfield et al., 2018), metrics may be
-classified by how they should handle autocorrelated MD data.
-
-Planned (not yet implemented):
-
-| MetricType | Frame Strategy | Uncertainty Strategy | Examples |
-|------------|---------------|---------------------|----------|
-| **MEAN_BASED** | Use ALL frames | Correct SEM with N_eff = N/g | Contact fraction, triad proximity |
-| **VARIANCE_BASED** | Subsample by 2τ | Standard formula on independent samples | RMSF, fluctuation metrics |
+An earlier `MetricType` enum (`MEAN_BASED` / `VARIANCE_BASED`) was planned
+to classify metrics by frame-handling strategy (LiveCoMS best practices,
+Grossfield et al. 2018); it was never implemented and is superseded by
+pymbar. Do not add such a classifier — prefer the pymbar utilities.
 
 ## Key Classes
 
@@ -271,7 +269,6 @@ Planned (not yet implemented):
 - **`DistanceCalculator`** — Inter-group distance tracking (in `distances/__init__.py`)
 - **`MolecularSelector`** — Strategy for atom group selection
 - **`ContactCriteria`** — Strategy for contact definitions
-- **`MetricType`** — Planned autocorrelation handling strategy (future)
 
 ### Caching
 

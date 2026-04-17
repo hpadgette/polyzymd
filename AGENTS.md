@@ -106,13 +106,14 @@ Key rules:
 - **Result saving**: Existing plugins save results explicitly; the orchestrator has a fallback auto-save if the plugin doesn't
 - **No `compare/` files needed**: Keep comparison and formatting logic in plugin packages, with shared helpers in `analyses/stats.py` and `analyses/shared/inferential_statistics.py`
 
-### Planned MetricType classification (future)
+### Autocorrelation handling
 
-The `MetricType` classification (`MEAN_BASED` and `VARIANCE_BASED`) is a
-planned enhancement and is not implemented in the current codebase.
-
-For now, reviewers should treat any `metric_type` checks as aspirational
-guidance rather than a required plugin contract.
+Use `pymbar.timeseries` (`statistical_inefficiency`, `detect_equilibration`,
+`subsample_correlated_data`) for effective-sample-size correction on
+time-series metrics. An earlier `MetricType` enum
+(`MEAN_BASED` / `VARIANCE_BASED`) was planned but never implemented; it is
+superseded by pymbar. Do not add such a classifier — prefer the pymbar
+utilities directly.
 
 ## Design Principles (Critical for Contributors)
 
