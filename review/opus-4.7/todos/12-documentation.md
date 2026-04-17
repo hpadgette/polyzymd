@@ -1,7 +1,7 @@
 # Pass 12 — Documentation
 
 **FINDINGS.md:** L2910–3147 | **Rubric:** 3.83★
-**Status:** COMPLETE (M2 surfaced to user as planning-phase proposal)
+**Status:** COMPLETE (M2 implemented after user approval)
 **Files:** `docs/source/conf.py`, `docs/source/contributor_guide/extending_analyses.md`, `docs/source/api/*.md`
 
 ## Findings
@@ -9,18 +9,21 @@
 ### MAJOR
 - **M1 — ADDRESSED** (`d864640`): Removed `"numpy"` from `autodoc_mock_imports`.
   numpy is a runtime dependency in the build env.
-- **M2 — DEFERRED, USER APPROVAL REQUIRED**: Splitting the 1708-line
-  `contributor_guide/extending_analyses.md` across Diataxis quadrants is a
-  major content rewrite. Per `docs/AGENTS.md`, major rewrites require a
-  planning-phase proposal + user approval before execution. Proposed split:
-  - `tutorials/first_analysis.md` — learning path (scaffold → first compare run)
-  - `how_to/extend_analyses.md` — task-oriented recipes
-  - `reference/analysis_plugin_api.md` — factual API reference
-  - `explanation/analysis_plugin_design.md` — why the plugin system works this way
-
-  Note: `tutorials/first_analysis.md` already exists (different topic — "run
-  your first analysis" for end-users, not plugin authoring). Naming must not
-  collide. Surfaced separately to the user.
+- **M2 — ADDRESSED** (`dea497a`, `914f3bf`, `cd2f21f`, `785cc9b`, `edb1538`):
+  Split the 1708-line `contributor_guide/extending_analyses.md` across the
+  Diataxis quadrants after user approval. The original path was retained
+  as a ~60-line landing hub so all 11 inbound cross-references still
+  resolve. New pages:
+  - `tutorials/extend_analyses.md` — end-to-end `SolventContactsAnalysis`
+    walkthrough (not to be confused with the pre-existing end-user
+    `tutorials/first_analysis.md`)
+  - `how_to/extend_analyses.md` — task recipes (filter_conditions,
+    partial-selection handling, plot loading, `format_scalar_comparison`,
+    `_plotters.py` extraction, testing strategy)
+  - `reference/analysis_plugin_api.md` — API contracts, context tables,
+    checklist, existing plugins, `comparison.yaml` appendix
+  - `explanation/analysis_plugin_design.md` — locality-over-DRY rationale
+    and anti-patterns
 
 ### MINOR
 - **m1 — ADDRESSED** (`84beb7a`): Deleted three link-dump stub pages
@@ -59,6 +62,11 @@
 2. `d864640` docs(conf): remove numpy from autodoc_mock_imports
 3. `84beb7a` docs: set language and remove link-dump stub pages
 4. `4921ce9` docs(conf): remove redundant special-members __init__ from autodoc_default_options
+5. `dea497a` docs(tutorials): extract plugin walkthrough from extending_analyses.md
+6. `914f3bf` docs(how_to): extract plugin how-to recipes from extending_analyses.md
+7. `cd2f21f` docs(reference): extract plugin API reference from extending_analyses.md
+8. `785cc9b` docs(explanation): extract plugin design rationale from extending_analyses.md
+9. `edb1538` docs(contributor_guide): convert extending_analyses.md to Diataxis landing hub
 
 ## Verification
 
@@ -73,5 +81,5 @@ build succeeded.
 Full test suite: `2103 passed, 6 skipped` (baseline preserved).
 
 ## Items Surfaced to User
-- **M2 Diataxis split of `extending_analyses.md`** — awaiting planning-phase
-  approval per `docs/AGENTS.md` before execution.
+- None outstanding. M2 was approved and implemented in commits
+  `dea497a`..`edb1538`.
