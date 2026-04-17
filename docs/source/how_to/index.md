@@ -114,4 +114,5 @@ Customizing Plots for Publication <publication_plots>
 Contacts Cookbook <analysis_contacts_cookbook>
 Broken Molecule Debugging <broken_molecules_debugging>
 Troubleshoot Common Problems <troubleshooting>
+Extend the Analysis Framework <extend_analyses>
 ```
