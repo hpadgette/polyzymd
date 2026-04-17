@@ -46,6 +46,10 @@ This package is split into private submodules for maintainability:
 - ``_results``  — :class:`ComparisonResult`, :class:`BaseConditionSummary`,
   :class:`BaseComparisonResult` and their type variables.
 - ``_abc``      — :class:`Analysis` abstract base class.
+- ``_settings`` — :class:`BaseAnalysisSettings`, :class:`BaseRunSettings`
+  building blocks for plugin Settings models.
+- ``_scalar_timeseries`` — :class:`ScalarTimeSeriesAnalysis` template for
+  analyses that emit one scalar per frame per run (rmsd, rg, sasa, ...).
 
 All public names are re-exported here so existing imports
 (``from polyzymd.analyses.base import X``) continue to work unchanged.
@@ -83,14 +87,25 @@ from ._results import (
     TConditionSummary,
     TPairwiseResult,
 )
+from ._scalar_timeseries import (
+    RunAggregatedResult,
+    RunReplicateResult,
+    ScalarTimeSeriesAggregated,
+    ScalarTimeSeriesAnalysis,
+    ScalarTimeSeriesReplicateResult,
+    ScalarTimeSeriesSettings,
+)
+from ._settings import BaseAnalysisSettings, BaseRunSettings
 
 __all__ = [
     "ANOVAResult",
     "AggregateContext",
     "Analysis",
+    "BaseAnalysisSettings",
     "BaseComparisonResult",
     "BaseConditionSummary",
     "BasePlotSettings",
+    "BaseRunSettings",
     "ComparisonContext",
     "ComparisonResult",
     "Condition",
@@ -100,6 +115,12 @@ __all__ = [
     "PairwiseResult",
     "PlotContext",
     "ReplicateContext",
+    "RunAggregatedResult",
+    "RunReplicateResult",
+    "ScalarTimeSeriesAggregated",
+    "ScalarTimeSeriesAnalysis",
+    "ScalarTimeSeriesReplicateResult",
+    "ScalarTimeSeriesSettings",
     "SlurmResourceHint",
     "TConditionSummary",
     "TPairwiseResult",
