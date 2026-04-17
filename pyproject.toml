@@ -147,12 +147,15 @@ line-length = 100
 
 [tool.ruff.lint]
 select = [
-    "E",   # pycodestyle errors
-    "W",   # pycodestyle warnings
-    "F",   # pyflakes
-    "I",   # isort
-    "B",   # flake8-bugbear
-    "C4",  # flake8-comprehensions
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP006", # PEP 585: use list/dict/tuple instead of typing.List/Dict/Tuple
+    "UP007", # PEP 604: use X | Y instead of Union[X, Y] / Optional[X]
+    "UP035", # deprecated typing imports (Sequence, Callable, etc. -> collections.abc)
 ]
 ignore = [
     "E501",  # line too long (handled by black)
