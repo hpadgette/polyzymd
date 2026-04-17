@@ -28,7 +28,6 @@ autodoc_mock_imports = [
     "mdtraj",
     "parmed",
     "rdkit",
-    "numpy",
     "polymerist",
 ]
 
