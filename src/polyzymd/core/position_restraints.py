@@ -15,10 +15,10 @@ Typical usage in MD equilibration protocols:
 from __future__ import annotations
 
 import logging
-from typing import List, Optional
+from typing import Optional
 
 from openmm import CustomExternalForce, System
-from openmm.unit import Quantity, kilojoule_per_mole, nanometer
+from openmm.unit import Quantity, nanometer
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +123,7 @@ class PositionalRestraintForce:
 
     def add_particles_from_positions(
         self,
-        atom_indices: List[int],
+        atom_indices: list[int],
         positions: Quantity,
         force_constant: Optional[float] = None,
     ) -> int:
@@ -154,7 +154,7 @@ class PositionalRestraintForce:
 
 
 def create_position_restraints(
-    atom_indices: List[int],
+    atom_indices: list[int],
     positions: Quantity,
     force_constant: float,
 ) -> CustomExternalForce:
@@ -175,7 +175,7 @@ def create_position_restraints(
 
 def add_position_restraints_to_system(
     system: System,
-    atom_indices: List[int],
+    atom_indices: list[int],
     positions: Quantity,
     force_constant: float,
     force_group: int = 0,
@@ -210,7 +210,7 @@ def add_position_restraints_to_system(
 
 def remove_position_restraints_from_system(
     system: System,
-    force_indices: List[int],
+    force_indices: list[int],
 ) -> int:
     """Remove positional restraint forces from an OpenMM System.
 

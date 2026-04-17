@@ -21,7 +21,7 @@ import re
 import subprocess
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Union
+from typing import Any
 
 from polyzymd.config.schema import SimulationConfig
 from polyzymd.utils.replicates import parse_replicate_range, validate_replicate_range
@@ -38,7 +38,7 @@ LOGGER = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
-def check_existing_slurm_jobs(job_name: str) -> List[str]:
+def check_existing_slurm_jobs(job_name: str) -> list[str]:
     """Query SLURM for RUNNING or PENDING jobs that match *job_name*.
 
     This is a best-effort check: if ``squeue`` is unavailable (e.g. in a
@@ -162,7 +162,7 @@ class DaisyChainConfig:
     total_production_time_ns: float
     total_samples: int = 2500
     equilibration_time_ns: float = 0.5
-    replicates: List[int] = field(default_factory=lambda: [1])
+    replicates: list[int] = field(default_factory=lambda: [1])
     dry_run: bool = False
     generate_only: bool = False
     force: bool = False
@@ -174,11 +174,11 @@ class DaisyChainConfig:
         cls,
         sim_config: SimulationConfig,
         slurm_config: SlurmConfig,
-        replicates: Union[str, List[int]] = "1",
+        replicates: str | list[int] = "1",
         dry_run: bool = False,
         generate_only: bool = False,
         force: bool = False,
-        output_script_dir: Union[str, Path] = "daisy_chain_scripts",
+        output_script_dir: str | Path = "daisy_chain_scripts",
         config_path: str = "config.yaml",
     ) -> "DaisyChainConfig":
         """Create DaisyChainConfig from a SimulationConfig.
@@ -306,7 +306,7 @@ class DaisyChainSubmitter:
         )
 
         # Track submitted jobs per replicate
-        self._job_chains: Dict[int, List[SubmissionResult]] = {}
+        self._job_chains: dict[int, list[SubmissionResult]] = {}
 
     @property
     def sim_config(self) -> SimulationConfig:
@@ -319,7 +319,7 @@ class DaisyChainSubmitter:
         return self._dc_config
 
     @property
-    def job_chains(self) -> Dict[int, List[SubmissionResult]]:
+    def job_chains(self) -> dict[int, list[SubmissionResult]]:
         """Get the submission results for all replicates."""
         return self._job_chains
 
@@ -554,7 +554,7 @@ class DaisyChainSubmitter:
         self._job_chains[replicate] = [result]
         return result
 
-    def submit_all(self) -> Dict[int, List[SubmissionResult]]:
+    def submit_all(self) -> dict[int, list[SubmissionResult]]:
         """Submit jobs for all replicates.
 
         Returns
@@ -633,7 +633,7 @@ class DaisyChainSubmitter:
 
 
 def submit_daisy_chain(
-    config_path: Union[str, Path],
+    config_path: str | Path,
     slurm_preset: str = "aa100",
     replicates: str = "1",
     email: str = "",
@@ -654,7 +654,7 @@ def submit_daisy_chain(
     nodelist: str | None = None,
     openff_logs: bool = False,
     skip_build: bool = False,
-) -> Dict[int, List[SubmissionResult]]:
+) -> dict[int, list[SubmissionResult]]:
     """Submit self-resubmitting simulation jobs from a YAML config.
 
     This is the main entry point called by ``polyzymd submit``.  Despite

@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Literal, Optional
 
 import openmm
 from openmm import XmlSerializer
@@ -25,7 +24,6 @@ if TYPE_CHECKING:
         SimulationPhasesConfig,
     )
     from polyzymd.core.atom_groups import AtomGroupResolver
-    from polyzymd.core.parameters import SimulationParameters
 
 LOGGER = logging.getLogger(__name__)
 
@@ -59,7 +57,7 @@ class SimulationRunner:
         topology: Any,
         system: openmm.System,
         positions: Any,
-        working_dir: Union[str, Path],
+        working_dir: str | Path,
         platform: str = "CUDA",
     ) -> None:
         """Initialize the SimulationRunner.
@@ -81,7 +79,7 @@ class SimulationRunner:
         self._current_positions = positions
         self._current_velocities = None  # Carried between equilibration stages
         self._current_box_vectors = None  # Updated during NPT stages
-        self._history: Dict[str, Any] = {}
+        self._history: dict[str, Any] = {}
 
         # Ensure working directory exists
         self._working_dir.mkdir(parents=True, exist_ok=True)
@@ -100,7 +98,7 @@ class SimulationRunner:
         return self._working_dir
 
     @property
-    def history(self) -> Dict[str, Any]:
+    def history(self) -> dict[str, Any]:
         """Get the simulation history."""
         return self._history
 
@@ -296,7 +294,7 @@ class SimulationRunner:
         self,
         temperature: float,
         config: "SimulationPhasesConfig",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run equilibration phase.
 
         Staged equilibration is required. Position
@@ -348,7 +346,7 @@ class SimulationRunner:
         default_friction: float = 1.0,
         resume_from_step: int = 0,
         resume_temperature: float | None = None,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run a single equilibration stage with optional position restraints.
 
         This method runs one stage of a multi-stage equilibration protocol.
@@ -691,8 +689,8 @@ class SimulationRunner:
 
     def _find_completed_eq_stages(
         self,
-        stages: List["EquilibrationStageConfig"],
-    ) -> List[int]:
+        stages: list["EquilibrationStageConfig"],
+    ) -> list[int]:
         """Find equilibration stages whose checkpoints exist on disk.
 
         Scans ``equilibration_N_name/`` directories for checkpoint files.
@@ -710,7 +708,7 @@ class SimulationRunner:
         list of int
             Indices of completed stages (contiguous from 0).
         """
-        completed: List[int] = []
+        completed: list[int] = []
         for i, stage in enumerate(stages):
             stage_name = f"equilibration_{i}_{stage.name}"
             stage_dir = self._working_dir / stage_name
@@ -724,9 +722,9 @@ class SimulationRunner:
 
     def _find_interrupted_eq_stage(
         self,
-        stages: List["EquilibrationStageConfig"],
-        completed_indices: List[int],
-    ) -> Dict[str, Any] | None:
+        stages: list["EquilibrationStageConfig"],
+        completed_indices: list[int],
+    ) -> dict[str, Any] | None:
         """Check if the next unfinished equilibration stage was interrupted mid-run.
 
         Looks for an ``EQ_INTERRUPTED`` marker in the stage directory that
@@ -759,7 +757,7 @@ class SimulationRunner:
             return None
 
         # Parse the marker
-        info: Dict[str, Any] = {"stage_index": next_idx}
+        info: dict[str, Any] = {"stage_index": next_idx}
         try:
             text = marker_path.read_text()
             for line in text.strip().splitlines():
@@ -841,10 +839,10 @@ class SimulationRunner:
 
     def run_staged_equilibration(
         self,
-        stages: List["EquilibrationStageConfig"],
+        stages: list["EquilibrationStageConfig"],
         atom_group_resolver: "AtomGroupResolver",
         target_temperature: float,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run complete multi-stage equilibration protocol.
 
         This method executes a sequence of equilibration stages, each with
@@ -889,7 +887,7 @@ class SimulationRunner:
         # Check if the next stage was interrupted mid-run (has EQ_INTERRUPTED marker)
         interrupted_info = self._find_interrupted_eq_stage(stages, completed_indices)
 
-        results: Dict[str, Any] = {
+        results: dict[str, Any] = {
             "type": "staged_equilibration",
             "num_stages": len(stages),
             "stages": [],
@@ -990,7 +988,7 @@ class SimulationRunner:
         segment_index: int = 0,
         report_interval: int | None = None,
         checkpoint_interval_s: float = 60.0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run NPT production simulation.
 
         Args:
@@ -1272,7 +1270,7 @@ class SimulationRunner:
             timestep_fs,
         )
 
-    def save_history(self, path: Optional[Union[str, Path]] = None) -> None:
+    def save_history(self, path: Optional[str | Path] = None) -> None:
         """Save simulation history to JSON.
 
         Args:
@@ -1288,7 +1286,7 @@ class SimulationRunner:
 
         LOGGER.info(f"Saved simulation history to {path}")
 
-    def load_checkpoint(self, checkpoint_path: Union[str, Path]) -> None:
+    def load_checkpoint(self, checkpoint_path: str | Path) -> None:
         """Load state from a checkpoint file.
 
         Args:

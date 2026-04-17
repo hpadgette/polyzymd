@@ -13,8 +13,9 @@ from __future__ import annotations
 import copy
 import json
 import logging
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from pydantic import ValidationError
@@ -251,7 +252,6 @@ def _load_system_coverage_results(
     """
     from polyzymd.analyses.shared.binding_preference import (
         AggregatedBindingPreferenceResult,
-        AggregatedSystemCoverageResult,
     )
 
     results: dict[str, AggregatedSystemCoverageResult] = {}

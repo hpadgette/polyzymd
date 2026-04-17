@@ -32,7 +32,7 @@ Original source: https://github.com/timbernat/polymerist
 Copyright (c) 2024 Timotej Bernat
 """
 
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray

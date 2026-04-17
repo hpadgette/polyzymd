@@ -19,13 +19,12 @@ Made by PolyzyMD, by Joseph R. Laforet Jr.
 """
 
 from pathlib import Path
-from typing import Dict
 
 # Directory containing reaction files
 _REACTIONS_DIR = Path(__file__).parent
 
 
-def get_atrp_reaction_paths() -> Dict[str, Path]:
+def get_atrp_reaction_paths() -> dict[str, Path]:
     """Get paths to the default ATRP reaction template files.
 
     Returns:

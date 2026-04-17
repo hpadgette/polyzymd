@@ -41,7 +41,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Optional
 
 from openff.toolkit import Molecule
 from openff.units import unit as offunit
@@ -55,7 +55,7 @@ _SOLVENTS_DIR = Path(__file__).parent / "solvents"
 _USER_CACHE_DIR = Path.home() / ".polyzymd" / "solvent_cache"
 
 # In-memory cache for loaded molecules (avoid repeated file I/O)
-_loaded_molecules: Dict[str, Molecule] = {}
+_loaded_molecules: dict[str, Molecule] = {}
 
 # =============================================================================
 # Water Models - Hardcoded charges from literature
@@ -337,7 +337,7 @@ def _save_molecule_to_sdf(mol: Molecule, path: Path) -> None:
     LOGGER.debug(f"Saved molecule to {path}")
 
 
-def list_available_solvents() -> Dict[str, str]:
+def list_available_solvents() -> dict[str, str]:
     """List all available pre-parameterized solvents.
 
     Returns:

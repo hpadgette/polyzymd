@@ -121,8 +121,6 @@ def run_segment(
     from polyzymd.config.schema import SimulationConfig
     from polyzymd.simulation.progress import (
         SegmentStatus,
-        SimulationProgress,
-        SimulationStatus,
         _derive_overall_status,
         get_next_segment_info,
         load_or_scan_progress,

@@ -52,7 +52,6 @@ def openff_to_openmm(quantity: "OpenFFQuantity") -> "OpenMMQuantity":
         >>> omm_qty = openff_to_openmm(off_qty)
         >>> print(omm_qty)  # 1.5 nm
     """
-    import openmm.unit as omm_unit
 
     # Get the magnitude (dimensionless value)
     magnitude = quantity.magnitude
@@ -315,7 +314,6 @@ def ensure_openmm_units(
         >>> ensure_openmm_units(Quantity(1.5, "nm"))  # OpenFF -> OpenMM
         >>> ensure_openmm_units(1.5 * openmm.unit.nm)  # OpenMM -> OpenMM
     """
-    import openmm.unit as omm_unit
 
     # Check if it's already an OpenMM Quantity
     if hasattr(value, "unit") and hasattr(value, "value_in_unit"):

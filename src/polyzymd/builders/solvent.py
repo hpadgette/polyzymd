@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -528,7 +527,6 @@ class SolventBuilder:
             topology: Topology to center.
             box_vecs: Box vectors (3x3 array with units).
         """
-        from openff.toolkit import unit
 
         # Calculate center of mass
         com = self._calculate_center_of_mass(topology)

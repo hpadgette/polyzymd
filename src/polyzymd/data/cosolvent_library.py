@@ -19,7 +19,7 @@ To extend the library, add new entries to COSOLVENT_LIBRARY dict.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ class CoSolventData:
     smiles: str
     density: float  # g/mL
     molar_mass: float  # g/mol
-    common_names: Tuple[str, ...] = ()
+    common_names: tuple[str, ...] = ()
 
 
 # =============================================================================
@@ -54,7 +54,7 @@ class CoSolventData:
 #   4. Add common alternative names for easier lookup
 # =============================================================================
 
-COSOLVENT_LIBRARY: Dict[str, CoSolventData] = {
+COSOLVENT_LIBRARY: dict[str, CoSolventData] = {
     # Polar aprotic solvents
     "dmso": CoSolventData(
         name="DMSO",
@@ -184,7 +184,7 @@ def get_cosolvent(name: str) -> Optional[CoSolventData]:
     return None
 
 
-def list_cosolvents() -> Dict[str, CoSolventData]:
+def list_cosolvents() -> dict[str, CoSolventData]:
     """Return a copy of the full co-solvent library.
 
     Returns:

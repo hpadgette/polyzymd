@@ -12,9 +12,10 @@ All heavy computation is self-contained — no delegation to legacy
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, ClassVar, Sequence
+from typing import Any, ClassVar
 
 import numpy as np
 from pydantic import BaseModel, Field

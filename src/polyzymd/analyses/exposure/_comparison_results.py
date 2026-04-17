@@ -7,13 +7,12 @@ exposure-dynamics-specific fields for chaperone event analysis.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from pydantic import Field
 
 from polyzymd import __version__
 from polyzymd.analyses.base import (
-    ANOVAResult,
     BaseComparisonResult,
     BaseConditionSummary,
     PairwiseResult,

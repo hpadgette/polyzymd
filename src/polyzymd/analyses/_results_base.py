@@ -20,7 +20,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
-from typing import Any, ClassVar, Self
+from typing import ClassVar, Self
 
 from pydantic import BaseModel, Field
 

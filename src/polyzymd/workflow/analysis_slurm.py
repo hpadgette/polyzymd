@@ -24,11 +24,12 @@ import shutil
 import stat
 import subprocess
 import time
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, Literal, Sequence, cast
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, model_validator
 

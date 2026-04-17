@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
-from typing import Dict, List, Literal, Optional, Union
+from typing import Literal, Optional
 
 from polyzymd.core.branding import FULL_CREDIT_LINE
 from polyzymd.utils.replicates import parse_replicate_range, validate_replicate_range  # noqa: F401
@@ -57,12 +57,12 @@ def _load_job_template() -> str:
 PresetType = Literal["aa100", "al40", "blanca-shirts", "bridges2", "testing"]
 
 # Valid GPU types for Bridges2 (PSC).  Adding a new type is a one-line change here.
-BRIDGES2_GPU_TYPES: List[str] = ["v100-16", "v100-32", "l40s-48", "h100-80"]
+BRIDGES2_GPU_TYPES: list[str] = ["v100-16", "v100-32", "l40s-48", "h100-80"]
 
 # Mapping from SLURM preset → default pixi environment name.
 # Used by the CLI to pick the right environment automatically when
 # the user doesn't pass ``--pixi-env`` explicitly.
-PRESET_DEFAULT_PIXI_ENV: Dict[str, str] = {
+PRESET_DEFAULT_PIXI_ENV: dict[str, str] = {
     "aa100": "cuda-12-4",
     "al40": "cuda-12-4",
     "blanca-shirts": "cuda-12-4",
@@ -176,7 +176,7 @@ class SlurmConfig:
         Returns:
             SlurmConfig with preset values.
         """
-        presets: Dict[str, Dict] = {
+        presets: dict[str, dict] = {
             "aa100": {
                 "partition": "aa100",
                 "qos": "normal",
@@ -459,7 +459,7 @@ class SlurmScriptGenerator:
     def save_script(
         self,
         script_content: str,
-        output_path: Union[str, Path],
+        output_path: str | Path,
         make_executable: bool = True,
     ) -> Path:
         """Save a script to a file.

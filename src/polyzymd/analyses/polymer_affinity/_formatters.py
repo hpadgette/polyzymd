@@ -13,7 +13,6 @@ from polyzymd.analyses.polymer_affinity._comparison_results import (
     AffinityScoreConditionSummary,
     AffinityScorePairwiseEntry,
     PolymerAffinityScoreResult,
-    PolymerTypeScore,
 )
 from polyzymd.core.experimental import prefix_experimental_output
 

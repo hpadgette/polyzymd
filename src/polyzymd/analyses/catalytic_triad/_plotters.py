@@ -10,15 +10,15 @@ distances are overlaid or grouped together.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from polyzymd.analyses.shared.loader import _require_matplotlib
 
 if TYPE_CHECKING:
-    from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
     from polyzymd.analyses.catalytic_triad._results import TriadAggregatedResult, TriadResult
@@ -833,7 +833,6 @@ def _pool_distances(
         - pair_labels: list of pair labels from first condition
         - threshold: contact threshold from first condition
     """
-    import json
 
     condition_distances: dict[str, dict[str, np.ndarray]] = {}
     pair_labels: list[str] = []

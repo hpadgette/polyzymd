@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from openff.interchange import Interchange
-from openff.toolkit import ForceField, Molecule, Topology
+from openff.toolkit import Molecule, Topology
 
 if TYPE_CHECKING:
     from polyzymd.config.schema import SimulationConfig

@@ -38,7 +38,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 if TYPE_CHECKING:
-    import MDAnalysis as mda
     from MDAnalysis.core.universe import Universe
 
 from polyzymd.analyses.shared.alignment import ReferenceMode

@@ -22,7 +22,6 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from polymerist.genutils.fileutils.pathutils import assemble_path
 from polymerist.mdtools.openfftools.partition import partition
 from polymerist.mdtools.openfftools.topology import (
     get_largest_offmol,
@@ -32,11 +31,9 @@ from polymerist.mdtools.openfftools.topology import (
 from polymerist.polymers.building import build_linear_polymer, mbmol_to_openmm_pdb, mbmol_to_rdmol
 from polymerist.polymers.monomers import MonomerGroup
 from polymerist.rdutils.rdcoords.piercing import summarize_ring_piercing
-from rdkit import Chem
 
 if TYPE_CHECKING:
     from openff.toolkit import Molecule as OFFMolecule
-    from openff.toolkit import Topology as OFFTopology
 
 logger = logging.getLogger(__name__)
 

@@ -12,11 +12,10 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Any, Optional
 
 import openmm
 from openmm import XmlSerializer
-from openmm import unit as u
 from openmm.app import (
     CheckpointReporter,
     DCDReporter,
@@ -24,7 +23,6 @@ from openmm.app import (
     Simulation,
     StateDataReporter,
 )
-from openmm.unit import Quantity
 
 LOGGER = logging.getLogger(__name__)
 
@@ -54,7 +52,7 @@ class ContinuationManager:
 
     def __init__(
         self,
-        working_dir: Union[str, Path],
+        working_dir: str | Path,
         segment_index: int,
     ) -> None:
         """Initialize the ContinuationManager.
@@ -75,7 +73,7 @@ class ContinuationManager:
         self._system: Optional[openmm.System] = None
         self._topology: Optional[Any] = None
         self._simulation: Optional[Simulation] = None
-        self._param_dict: Optional[Dict[str, Any]] = None
+        self._param_dict: Optional[dict[str, Any]] = None
         self._use_checkpoint_recovery: bool = False
 
     @property
@@ -125,7 +123,7 @@ class ContinuationManager:
 
         raise FileNotFoundError(f"Could not find solvated PDB file in {self._working_dir}")
 
-    def _get_previous_paths(self) -> Dict[str, Path]:
+    def _get_previous_paths(self) -> dict[str, Path]:
         """Get paths to files from the previous segment.
 
         Returns
@@ -473,7 +471,7 @@ class ContinuationManager:
         timestep_fs: float = 2.0,
         report_interval: int | None = None,
         checkpoint_interval_s: float = 60.0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run the continuation segment.
 
         Runs the simulation for the specified duration, saving trajectory

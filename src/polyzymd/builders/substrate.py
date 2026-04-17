@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal
 from openff.toolkit import Molecule
 
 if TYPE_CHECKING:
-    from polyzymd.config.schema import ChargeMethod, SubstrateConfig
+    from polyzymd.config.schema import SubstrateConfig
 
 LOGGER = logging.getLogger(__name__)
 

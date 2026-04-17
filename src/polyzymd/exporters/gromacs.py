@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Optional
 
 from polyzymd.core.branding import FULL_CREDIT_LINE, SHORT_CREDIT_LINE
 
@@ -31,9 +31,8 @@ if TYPE_CHECKING:
     from polyzymd.config.schema import (
         EquilibrationStageConfig,
         SimulationConfig,
-        SimulationPhaseConfig,
     )
-    from polyzymd.core.atom_groups import AtomGroupResolver, SystemComponentInfo
+    from polyzymd.core.atom_groups import SystemComponentInfo
 
 logger = logging.getLogger(__name__)
 
@@ -160,8 +159,8 @@ class MDPParameters:
     # Annealing (for temperature ramping)
     annealing: str = "no"
     annealing_npoints: int = 0
-    annealing_time: List[float] = field(default_factory=list)
-    annealing_temp: List[float] = field(default_factory=list)
+    annealing_time: list[float] = field(default_factory=list)
+    annealing_temp: list[float] = field(default_factory=list)
 
     # Position restraints
     define: str = ""  # e.g., "-DPOSRES_PROTEIN -DPOSRES_LIGAND"
@@ -187,7 +186,7 @@ class MDPParameters:
 
         return "\n".join(lines)
 
-    def _generate_em_section(self) -> List[str]:
+    def _generate_em_section(self) -> list[str]:
         """Generate MDP content for energy minimization."""
         lines = []
 
@@ -222,7 +221,7 @@ class MDPParameters:
 
         return lines
 
-    def _generate_md_section(self) -> List[str]:
+    def _generate_md_section(self) -> list[str]:
         """Generate MDP content for MD simulations."""
         lines = []
 
@@ -306,7 +305,7 @@ class MDPParameters:
 
         return lines
 
-    def _generate_neighbor_section(self) -> List[str]:
+    def _generate_neighbor_section(self) -> list[str]:
         """Generate neighbor searching parameters."""
         lines = [
             "; Neighbor searching",
@@ -318,7 +317,7 @@ class MDPParameters:
         ]
         return lines
 
-    def _generate_electrostatics_section(self) -> List[str]:
+    def _generate_electrostatics_section(self) -> list[str]:
         """Generate electrostatics parameters."""
         lines = [
             "; Electrostatics",
@@ -330,7 +329,7 @@ class MDPParameters:
         ]
         return lines
 
-    def _generate_vdw_section(self) -> List[str]:
+    def _generate_vdw_section(self) -> list[str]:
         """Generate van der Waals parameters."""
         lines = [
             "; Van der Waals",
@@ -405,7 +404,7 @@ class MDPGenerator:
             nstenergy=500,
         )
 
-    def generate_equilibration_stages(self) -> List[Tuple[str, MDPParameters]]:
+    def generate_equilibration_stages(self) -> list[tuple[str, MDPParameters]]:
         """Generate MDP parameters for all equilibration stages.
 
         Generates one MDP file per configured equilibration stage.
@@ -420,8 +419,8 @@ class MDPGenerator:
 
     def _generate_staged_equilibration(
         self,
-        stages: List["EquilibrationStageConfig"],
-    ) -> List[Tuple[str, MDPParameters]]:
+        stages: list["EquilibrationStageConfig"],
+    ) -> list[tuple[str, MDPParameters]]:
         """Generate MDPs for multi-stage equilibration protocol.
 
         Args:
@@ -738,7 +737,7 @@ class PositionRestraintGenerator:
     """
 
     # Maps atom group names to (component_type, posres_define)
-    GROUP_MAPPING: Dict[str, Tuple[str, str]] = {
+    GROUP_MAPPING: dict[str, tuple[str, str]] = {
         "protein_heavy": ("protein", "POSRES_PROTEIN"),
         "protein_backbone": ("protein", "POSRES_PROTEIN"),
         "protein_calpha": ("protein", "POSRES_PROTEIN"),
@@ -768,7 +767,7 @@ class PositionRestraintGenerator:
         config: "SimulationConfig",
         output_dir: Path,
         prefix: str,
-    ) -> Dict[str, str]:
+    ) -> dict[str, str]:
         """Add position restraint sections to molecule .itp files.
 
         For each restraint group in the config's equilibration stages:
@@ -791,10 +790,10 @@ class PositionRestraintGenerator:
             E.g., {"protein": "POSRES_PROTEIN", "polymer": "POSRES_POLYMER"}
         """
         phases = config.simulation_phases
-        posres_defines: Dict[str, str] = {}
+        posres_defines: dict[str, str] = {}
 
         # Collect all unique (group, force_constant) pairs, keeping max fc
-        restraints_needed: Dict[str, float] = {}
+        restraints_needed: dict[str, float] = {}
         for stage in phases.equilibration_stages:
             if not stage.position_restraints:
                 continue
@@ -918,9 +917,9 @@ class PositionRestraintGenerator:
 
     def _global_to_local_indices(
         self,
-        global_indices: List[int],
+        global_indices: list[int],
         component_type: str,
-    ) -> List[int]:
+    ) -> list[int]:
         """Convert global atom indices to local 1-indexed indices.
 
         Args:
@@ -1009,7 +1008,7 @@ class PositionRestraintGenerator:
         self,
         output_dir: Path,
         prefix: str,
-    ) -> List[Path]:
+    ) -> list[Path]:
         """Discover all polymer molecule ITP files in the output directory.
 
         Polymer ITPs start at the first MOL index after protein and ligand.
@@ -1097,7 +1096,7 @@ class PositionRestraintGenerator:
             return None
 
     @staticmethod
-    def _get_heavy_atom_indices_from_itp(itp_path: Path) -> List[int]:
+    def _get_heavy_atom_indices_from_itp(itp_path: Path) -> list[int]:
         """Parse an ITP file and return 1-indexed local indices of heavy atoms.
 
         Heavy atoms are identified by atom name: any atom whose name does NOT
@@ -1121,7 +1120,7 @@ class PositionRestraintGenerator:
         Returns:
             Sorted list of 1-indexed atom indices for non-hydrogen atoms.
         """
-        heavy_indices: List[int] = []
+        heavy_indices: list[int] = []
         try:
             in_atoms_section = False
             for line in itp_path.read_text().splitlines():
@@ -1183,7 +1182,7 @@ class PositionRestraintGenerator:
     @staticmethod
     def _append_posres_to_itp(
         itp_path: Path,
-        local_indices: List[int],
+        local_indices: list[int],
         force_constant: float,
         posres_define: str,
         group_name: str,
@@ -1238,7 +1237,7 @@ class RunScriptGenerator:
     def __init__(
         self,
         prefix: str,
-        equilibration_mdps: List[str],
+        equilibration_mdps: list[str],
         gmx_command: str = "gmx",
     ):
         """Initialize the run script generator.
@@ -1275,7 +1274,7 @@ class RunScriptGenerator:
         logger.info(f"Generated GROMACS run script: {output_path}")
         return output_path
 
-    def _generate_header(self) -> List[str]:
+    def _generate_header(self) -> list[str]:
         """Generate script header with configuration."""
         return [
             "#!/bin/bash",
@@ -1306,7 +1305,7 @@ class RunScriptGenerator:
             "",
         ]
 
-    def _generate_energy_minimization(self) -> List[str]:
+    def _generate_energy_minimization(self) -> list[str]:
         """Generate energy minimization commands."""
         return [
             "# ========================================",
@@ -1341,7 +1340,7 @@ class RunScriptGenerator:
             "",
         ]
 
-    def _generate_equilibration(self) -> List[str]:
+    def _generate_equilibration(self) -> list[str]:
         """Generate equilibration stage commands."""
         lines = [
             "# ========================================",
@@ -1393,7 +1392,7 @@ class RunScriptGenerator:
 
         return lines
 
-    def _generate_production(self) -> List[str]:
+    def _generate_production(self) -> list[str]:
         """Generate production MD commands."""
         return [
             "# ========================================",
@@ -1409,7 +1408,7 @@ class RunScriptGenerator:
             "",
         ]
 
-    def _generate_postprocessing(self) -> List[str]:
+    def _generate_postprocessing(self) -> list[str]:
         """Generate trajectory post-processing commands."""
         return [
             "# ========================================",
@@ -1431,7 +1430,7 @@ class RunScriptGenerator:
             "",
         ]
 
-    def _generate_footer(self) -> List[str]:
+    def _generate_footer(self) -> list[str]:
         """Generate script footer with summary."""
         return [
             "# ========================================",
@@ -1493,10 +1492,10 @@ class GromacsExporter:
 
     def export(
         self,
-        output_dir: Union[str, Path],
+        output_dir: str | Path,
         prefix: Optional[str] = None,
         gmx_command: str = "gmx",
-    ) -> Dict[str, Path]:
+    ) -> dict[str, Path]:
         """Export the complete GROMACS simulation setup.
 
         Args:
@@ -1520,7 +1519,7 @@ class GromacsExporter:
         if prefix is None:
             prefix = self._generate_prefix()
 
-        result: Dict[str, Any] = {}
+        result: dict[str, Any] = {}
 
         # Step 1: Export coordinates and topology via Interchange
         logger.info("Exporting coordinates and topology...")
@@ -1587,7 +1586,7 @@ class GromacsExporter:
         self,
         output_dir: Path,
         prefix: str,
-    ) -> Tuple[Path, Path]:
+    ) -> tuple[Path, Path]:
         """Export Interchange to GROMACS format.
 
         Args:
@@ -1711,7 +1710,7 @@ class GromacsExporter:
 
         # Build per-molecule-type info: atoms per molecule and residues per
         # molecule (number of unique residue indices in the template).
-        mol_info: Dict[str, Tuple[int, int]] = {}  # name -> (n_atoms, n_residues)
+        mol_info: dict[str, tuple[int, int]] = {}  # name -> (n_atoms, n_residues)
         for mol_name, _ in mol_layout:
             if mol_name in mol_info:
                 continue
@@ -1788,7 +1787,7 @@ class GromacsExporter:
                     break
 
                 # Parse template: extract per-atom residue index from copy 0
-                template_resids: List[int] = []
+                template_resids: list[int] = []
                 for i in range(n_atoms_per_mol):
                     line = atom_lines[atom_idx + i]
                     resid_str = line[:5].strip()
@@ -1798,7 +1797,7 @@ class GromacsExporter:
                         template_resids.append(1)
 
                 # Determine unique residue indices in template order
-                seen_resids: List[int] = []
+                seen_resids: list[int] = []
                 for r in template_resids:
                     if r not in seen_resids:
                         seen_resids.append(r)
@@ -1837,13 +1836,13 @@ class GromacsExporter:
         )
 
     @staticmethod
-    def _parse_molecules_from_top(top_path: Path) -> List[Tuple[str, int]]:
+    def _parse_molecules_from_top(top_path: Path) -> list[tuple[str, int]]:
         """Parse the [ molecules ] section from a GROMACS .top file.
 
         Returns:
             List of (molecule_name, n_copies) tuples in topology order.
         """
-        molecules: List[Tuple[str, int]] = []
+        molecules: list[tuple[str, int]] = []
         try:
             in_molecules = False
             for line in top_path.read_text().splitlines():
@@ -1870,7 +1869,7 @@ class GromacsExporter:
     @staticmethod
     def _parse_itp_atom_and_residue_counts(
         itp_path: Path,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """Parse an ITP file to get atom count and unique residue count.
 
         Args:
@@ -1953,7 +1952,7 @@ class GromacsExporter:
 
         return "_".join(parts) if parts else "system"
 
-    def _log_summary(self, result: Dict[str, Any], output_dir: Path) -> None:
+    def _log_summary(self, result: dict[str, Any], output_dir: Path) -> None:
         """Log summary of generated files."""
         logger.info("")
         logger.info("=" * 60)
@@ -2022,7 +2021,7 @@ class GromacsRunner:
         self,
         working_dir: Path,
         prefix: str,
-        equilibration_mdps: List[str],
+        equilibration_mdps: list[str],
         gmx_command: str = "gmx",
     ):
         """Initialize the GROMACS runner.
@@ -2087,7 +2086,7 @@ class GromacsRunner:
 
     def _run_command(
         self,
-        cmd: List[str],
+        cmd: list[str],
         description: str,
         stdin_input: Optional[str] = None,
     ) -> None:

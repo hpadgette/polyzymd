@@ -33,8 +33,9 @@ SOFTWARE.
 
 import logging
 from ast import literal_eval
+from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Union
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from openff.toolkit import Molecule, Topology
@@ -70,7 +71,7 @@ def _package_atom_metadata(offmol: "Molecule") -> "Molecule":
     from copy import deepcopy
 
     packaged_mol = deepcopy(offmol)
-    packaged_mdat: Dict[int, Dict] = {
+    packaged_mdat: dict[int, dict] = {
         atom.molecule_atom_index: dict(atom.metadata)
         for atom in packaged_mol.atoms
         if atom.metadata
@@ -113,7 +114,7 @@ def _unpackage_atom_metadata(offmol: "Molecule") -> "Molecule":
 
 
 def topology_from_sdf(
-    sdf_path: Union[str, Path],
+    sdf_path: str | Path,
     allow_undefined_stereo: bool = True,
     **kwargs: Any,
 ) -> "Topology":
@@ -165,7 +166,7 @@ def topology_from_sdf(
 
 
 def topology_to_sdf(
-    sdf_path: Union[str, Path],
+    sdf_path: str | Path,
     topology: "Topology",
 ) -> None:
     """Save an OpenFF Topology to an SDF file.
@@ -223,7 +224,7 @@ def get_largest_offmol(topology: "Topology") -> "Molecule":
         >>> polymer = get_largest_offmol(topology)
         >>> print(f"Polymer has {polymer.n_atoms} atoms")
     """
-    molecules: List["Molecule"] = list(topology.molecules)
+    molecules: list["Molecule"] = list(topology.molecules)
 
     if not molecules:
         raise ValueError("Topology contains no molecules")

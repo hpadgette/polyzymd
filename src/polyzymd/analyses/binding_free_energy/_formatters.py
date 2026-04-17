@@ -9,13 +9,9 @@ Provides console table, Markdown, and JSON output for BindingFreeEnergyResult.
 
 from __future__ import annotations
 
-import json
-import math
-
 from polyzymd.analyses.binding_free_energy._comparison_results import (
     BindingFreeEnergyResult,
     FreeEnergyConditionSummary,
-    FreeEnergyEntry,
     FreeEnergyPairwiseEntry,
 )
 from polyzymd.core.experimental import prefix_experimental_output

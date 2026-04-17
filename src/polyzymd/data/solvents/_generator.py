@@ -37,8 +37,6 @@ LOGGER = logging.getLogger(__name__)
 
 def generate_all_solvents() -> None:
     """Generate SDF files for all library solvents."""
-    from openff.toolkit import Molecule
-    from openff.units import unit as offunit
 
     from polyzymd.data.cosolvent_library import COSOLVENT_LIBRARY
 

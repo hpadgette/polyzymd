@@ -6,8 +6,8 @@ helpers remain storage-agnostic.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 
 def find_contact_result_for_replicate(

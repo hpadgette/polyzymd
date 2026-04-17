@@ -26,7 +26,7 @@ Copyright (c) 2024 Timotej Bernat
 """
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Optional, Type
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from openff.toolkit import Molecule
@@ -292,7 +292,7 @@ class AM1BCCCharger(MoleculeCharger):
 
 
 # Registry of available chargers
-_CHARGER_REGISTRY: dict[str, Type[MoleculeCharger]] = {
+_CHARGER_REGISTRY: dict[str, type[MoleculeCharger]] = {
     "nagl": NAGLCharger,
     "espaloma": EspalomaCharger,
     "am1bcc": AM1BCCCharger,
@@ -330,7 +330,7 @@ def get_charger(method: str, **kwargs) -> MoleculeCharger:
     return charger_class(**kwargs)
 
 
-def register_charger(name: str, charger_class: Type[MoleculeCharger]) -> None:
+def register_charger(name: str, charger_class: type[MoleculeCharger]) -> None:
     """Register a custom charger class.
 
     This allows users to add their own charging methods that integrate

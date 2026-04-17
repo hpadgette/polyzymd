@@ -19,11 +19,12 @@ import logging
 import os
 import re
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -172,8 +173,8 @@ class SimulationProgress(BaseModel):
     total_steps_requested: int = 0
     total_samples_requested: int = 0
     timestep_fs: float = 2.0
-    equilibration_stages: List[EquilibrationStageRecord] = Field(default_factory=list)
-    segments: List[SegmentRecord] = Field(default_factory=list)
+    equilibration_stages: list[EquilibrationStageRecord] = Field(default_factory=list)
+    segments: list[SegmentRecord] = Field(default_factory=list)
     status: SimulationStatus = SimulationStatus.NOT_STARTED
     last_updated: str = Field(default_factory=lambda: _now_iso())
     replicate: int = 1
@@ -431,7 +432,7 @@ _PRODUCTION_DIR_RE = re.compile(r"^production_(\d+)$")
 _EQ_STAGE_DIR_RE = re.compile(r"^equilibration_(\d+)_(.+)$")
 
 
-def scan_equilibration_stages(working_dir: str | Path) -> List[EquilibrationStageRecord]:
+def scan_equilibration_stages(working_dir: str | Path) -> list[EquilibrationStageRecord]:
     """Scan filesystem for completed equilibration stage directories.
 
     A stage is considered completed if its checkpoint file
@@ -452,7 +453,7 @@ def scan_equilibration_stages(working_dir: str | Path) -> List[EquilibrationStag
     if not working_dir.exists():
         return []
 
-    records: List[EquilibrationStageRecord] = []
+    records: list[EquilibrationStageRecord] = []
     for entry in sorted(working_dir.iterdir()):
         if not entry.is_dir():
             continue
@@ -487,7 +488,7 @@ def scan_equilibration_stages(working_dir: str | Path) -> List[EquilibrationStag
 
 
 def _derive_overall_status(
-    segments: List[SegmentRecord],
+    segments: list[SegmentRecord],
     is_complete: bool = False,
 ) -> SimulationStatus:
     """Compute the overall simulation status from segment statuses.
@@ -559,10 +560,10 @@ def scan_filesystem(
         Reconstructed progress state.
     """
     working_dir = Path(working_dir)
-    segments: List[SegmentRecord] = []
+    segments: list[SegmentRecord] = []
 
     # Find all production_N/ directories
-    prod_dirs: List[tuple[int, Path]] = []
+    prod_dirs: list[tuple[int, Path]] = []
     for entry in sorted(working_dir.iterdir()):
         if entry.is_dir():
             match = _PRODUCTION_DIR_RE.match(entry.name)
@@ -895,7 +896,7 @@ def get_next_segment_info(
     progress: SimulationProgress,
     total_steps: int,
     total_samples: int,
-) -> Dict[str, Any] | None:
+) -> dict[str, Any] | None:
     """Determine what the next segment should run.
 
     Uses a fixed report interval derived from the *global* config
@@ -968,10 +969,10 @@ def validate_progress(
     fs_progress = scan_filesystem(working_dir, timestep_fs=timestep_fs)
 
     # Build a lookup of filesystem segment records by index
-    fs_segments: Dict[int, SegmentRecord] = {s.index: s for s in fs_progress.segments}
-    file_segments: Dict[int, SegmentRecord] = {s.index: s for s in progress.segments}
+    fs_segments: dict[int, SegmentRecord] = {s.index: s for s in fs_progress.segments}
+    file_segments: dict[int, SegmentRecord] = {s.index: s for s in progress.segments}
 
-    reconciled: List[SegmentRecord] = []
+    reconciled: list[SegmentRecord] = []
     all_indices = sorted(set(fs_segments.keys()) | set(file_segments.keys()))
 
     for idx in all_indices:
