@@ -225,3 +225,6 @@ src/polyzymd/exporters/gmx_test_correct_outputs/
 
 # Agent local preferences (personal, not shared)
 CLAUDE.local.md
+
+# Local audit / review artifacts (kept on disk, not tracked)
+review/
