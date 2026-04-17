@@ -178,7 +178,7 @@ you introduce a genuinely new pattern, add it here.
 
 | # | Pattern | Canonical File(s) | What to Study |
 |---|---------|-------------------|---------------|
-| 1 | Strategy + Factory + Registry | `builders/charging.py` | Abstract `MoleculeCharger`, concrete strategies, registry dict, `from_config()` factory |
+| 1 | Strategy + Factory + Registry | `utils/charging.py` | Abstract `MoleculeCharger`, concrete strategies, registry dict, `from_config()` factory |
 | 2 | Plugin System (ABC + auto-discovery) | `analyses/base.py`, `analyses/discovery.py`, `analyses/orchestrator.py` | Contract ABC, context objects, framework-provided lifecycle |
 | 3 | `pkgutil` auto-discovery | `analyses/discovery.py` | Registry-free plugin lookup — drop a package, it's found |
 | 4 | Small single-purpose utilities | `simulation/signals.py`, `utils/boxvectors.py`, `utils/replicates.py` | Focused modules (<200 LOC) with one clear responsibility |
