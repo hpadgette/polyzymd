@@ -1,24 +1,6 @@
 # Known Issues
 
-## 1. Config Hash Mismatch Warning (Severity: Medium)
-
-**Symptom:** When running analysis, the warning "Config hash mismatch" prints
-66+ times to the console instead of once.
-
-**Root cause:** The cache validation logic checks hashes per-frame or per-chunk
-rather than once at the start. Each check triggers the warning independently.
-
-**Location:** `src/polyzymd/analyses/shared/config_hash.py` (cache validation logic)
-
-**Fix approach:** Add a "warned once" flag or move the hash check to a
-single-call validation step before the analysis loop begins.
-
-**Workaround:** Ignore the warning output; the analysis results are still
-correct.
-
----
-
-## 2. Contact Criteria Cutoff Mismatch (Severity: Medium)
+## 1. Contact Criteria Cutoff Mismatch (Severity: Medium)
 
 **Symptom:** Cached analysis results may use a 4.0A cutoff while the current
 config specifies 4.5A (or vice versa). This leads to incorrect results being
@@ -37,7 +19,7 @@ different cutoff values.
 
 ---
 
-## 3. Sphinx Incremental Build Limitations (Severity: Low, Documented)
+## 2. Sphinx Incremental Build Limitations (Severity: Low, Documented)
 
 **Symptom:** After adding a new page to a `toctree` directive, the sidebar
 in built documentation doesn't show the new page (other pages appear stale).
@@ -60,7 +42,7 @@ module.
 - Standardize analyzer inheritance
 - Unify result formats
 - Add comprehensive tests
-- Fix bugs #1 and #2 above
+- Fix bug #1 above
 
 ---
 
@@ -83,6 +65,18 @@ or contribute type stubs for OpenMM/OpenFF. Low priority.
 ---
 
 ## Resolved Issues
+
+### Config Hash Mismatch Warning Spam (Resolved)
+
+**Was:** The "Config hash mismatch" warning printed 66+ times per analysis
+run instead of once.
+
+**Root cause:** The cache validator called `warnings.warn` on every hash
+comparison without deduplicating.
+
+**Resolution:** `src/polyzymd/analyses/shared/config_hash.py` now tracks
+already-warned `(stored_hash, current_hash)` pairs in `_WARNED_HASH_PAIRS`
+so the user sees each distinct mismatch exactly once per process.
 
 ### Sphinx Doc Build Warnings (Resolved in v1.3.0)
 
