@@ -170,6 +170,36 @@ def compute_replicate(self, ctx, replicate):
 5. **Write your plugin** in `analyses/<name>/` — start with all logic in `__init__.py`; extract plotting to `_plotters.py` as complexity grows
 6. **Test**: `pixi run -e build pytest tests/analyses/plugins/test_<name>.py -v`
 
+## Pattern Library
+
+Canonical in-repo exemplars for recurring design patterns. When adding new
+code, prefer extending an existing exemplar over inventing a new shape. If
+you introduce a genuinely new pattern, add it here.
+
+| # | Pattern | Canonical File(s) | What to Study |
+|---|---------|-------------------|---------------|
+| 1 | Strategy + Factory + Registry | `builders/charging.py` | Abstract `MoleculeCharger`, concrete strategies, registry dict, `from_config()` factory |
+| 2 | Plugin System (ABC + auto-discovery) | `analyses/base.py`, `analyses/discovery.py`, `analyses/orchestrator.py` | Contract ABC, context objects, framework-provided lifecycle |
+| 3 | `pkgutil` auto-discovery | `analyses/discovery.py` | Registry-free plugin lookup — drop a package, it's found |
+| 4 | Small single-purpose utilities | `simulation/signals.py`, `utils/boxvectors.py`, `utils/replicates.py` | Focused modules (<200 LOC) with one clear responsibility |
+| 5 | Progressive decomposition | `analyses/exposure/`, `analyses/rmsf/`, `analyses/contacts/` | Start with all logic in `__init__.py`; extract `_plotters.py`, `_results.py`, etc. as complexity grows |
+| 6 | Four-quadrant Diataxis docs | `docs/source/{tutorials,how_to,reference,explanation}/` | Split mixed pages; retain landing hubs for inbound links |
+| 7 | Schema-driven deprecation | Pydantic `@field_validator(mode="before")` in `config/schema.py` | Accept legacy keys, warn, translate — no hard break |
+
+### Module size guideline (soft)
+
+Files over **~1,200 LOC** should either:
+
+1. Justify their size via the **locality-over-DRY** principle (see
+   `.opencode/instructions/analysis-module.md` — scientific scope may
+   warrant a self-contained large module, e.g. `analyses/contacts/`,
+   `analyses/hydrogen_bonds/`); or
+2. Be flagged for **progressive decomposition** (Pattern #5 above).
+
+This is a guideline, not a CI gate. Reviewers should ask "is the size
+about the science or about the plumbing?" — plumbing sprawl gets split;
+scientific scope stays local.
+
 ## Code Style
 
 - **Formatter:** Black, line-length=100
