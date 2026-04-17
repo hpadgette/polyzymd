@@ -292,10 +292,10 @@ to detect changes. **Known issue:** the hash mismatch warning currently prints
 | `distances` | No (custom) | Multiple distance metrics |
 | `contacts` | No (custom) | Coverage + contact fraction |
 | `exposure` | No (custom) | Exposure dynamics metrics |
-| `hydrogen_bonds` | No (custom) | H-bond occupancy + lifetime |
+| `hydrogen_bonds` | Yes | H-bond occupancy + lifetime |
 | `binding_free_energy` | No (custom) | Per-contact ΔG_sel |
 | `polymer_affinity` | No (custom) | Total interaction score |
-| `polymer_bridging` | No (custom) | Bridging topology metrics |
+| `polymer_bridging` | Yes (near-default `compare()` override for NaN-safety) | Bridging topology metrics |
 
 ## Issue #20 — Remaining TODOs
 
