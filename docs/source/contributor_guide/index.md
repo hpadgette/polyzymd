@@ -13,8 +13,8 @@ PolyzyMD, understand the codebase, or add new capabilities.
 ## Extension Workflows
 
 - **[Extend the Analysis Framework](extending_analyses.md)** —
-  how to add a new analysis type as a plugin package, including compute,
-  comparison, formatting, and plotting
+  landing page with links to the tutorial, how-to guide, API reference, and
+  design explanation for adding a new analysis plugin
 
 ## Contributor Mindset
 
