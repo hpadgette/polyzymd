@@ -5,10 +5,8 @@ energies via:
 
     ΔG_sel = -k_B·T · ln(contact_share / expected_share)
 
-This is a **compare-only** analysis: ``compute_replicate()`` and
-``aggregate()`` return ``None``.  All computation is orchestrated within
-``compare()`` which delegates to private helpers for enrichment → ΔG
-conversion, pairwise comparison, and result assembly.
+This plugin now follows the standard lifecycle. Condition-level free-energy
+summaries are produced in ``aggregate()`` and consumed by ``compare()``.
 
 Plugin contract
 ---------------
@@ -33,12 +31,14 @@ from typing import TYPE_CHECKING, Any, ClassVar, Sequence
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from polyzymd.analyses.base import (
+    AggregateContext,
     Analysis,
     BasePlotSettings,
     ComparisonContext,
     Condition,
     MetricValue,
     PlotContext,
+    ReplicateContext,
 )
 from polyzymd.analyses.binding_free_energy._plot_settings import BFEPlotSettings
 from polyzymd.analyses.shared.plotting import (
@@ -162,9 +162,8 @@ class BindingFreeEnergyAnalysis(Analysis):
 
         ΔG_sel = -k_B·T · ln(contact_share / expected_share)
 
-    This is a **comparator-only** plugin: ``compute_replicate()`` and
-    ``aggregate()`` return ``None``.  The full pipeline is orchestrated
-    within ``compare()`` using the mixin's ``_load_or_compute()`` pattern.
+    This plugin uses the standard lifecycle and keeps custom cross-condition
+    comparison logic in ``compare()``.
 
     Temperature-aware: cross-temperature pairwise statistics are suppressed.
 
@@ -189,9 +188,139 @@ class BindingFreeEnergyAnalysis(Analysis):
     aliases: ClassVar[tuple[str, ...]] = ("bfe",)
     dependencies: ClassVar[tuple[str, ...]] = ("contacts",)
     min_replicates: ClassVar[int] = 1
-    has_compute_stage: ClassVar[bool] = False
-    has_aggregate_stage: ClassVar[bool] = False
     settings_path_fields: ClassVar[tuple[str, ...]] = ("enzyme_pdb_for_sasa",)
+
+    def compute_replicate(self, ctx: ReplicateContext, replicate: int) -> dict[str, Any]:
+        """Compute per-replicate binding free-energy entries.
+
+        Parameters
+        ----------
+        ctx : ReplicateContext
+            Framework-provided replicate context.
+        replicate : int
+            Replicate index.
+
+        Returns
+        -------
+        dict[str, Any]
+            Replicate-level entry payload for aggregation.
+        """
+        settings: BFESettings = ctx.settings
+        temperature_K = self._get_temperature(ctx.condition)
+        kT = 1.0 if settings.units == "kT" else settings.k_b() * temperature_K
+        cond_single = Condition(
+            label=ctx.condition.label,
+            config_path=ctx.condition.config_path,
+            replicates=(replicate,),
+            sim_config=ctx.condition.sim_config,
+        )
+        bp_result = self._load_binding_preference_from_analysis_dir(
+            cond=cond_single,
+            analysis_dir=ctx.output_dir.parent,
+            settings=settings,
+            recompute=ctx.recompute,
+        )
+        if bp_result is None:
+            return {
+                "replicate": replicate,
+                "temperature_K": temperature_K,
+                "units": settings.units,
+                "entries": [],
+            }
+        entries = self._compute_dg_entries(bp_result, kT, settings.units, temperature_K)
+        return {
+            "replicate": replicate,
+            "temperature_K": temperature_K,
+            "units": settings.units,
+            "entries": [entry.model_dump(mode="json") for entry in entries],
+        }
+
+    def aggregate(self, ctx: AggregateContext, results: Sequence[Any]) -> Any:
+        """Aggregate per-replicate ΔG entries into a condition summary."""
+        import numpy as np
+
+        from polyzymd.analyses.binding_free_energy._comparison_results import (
+            FreeEnergyConditionSummary,
+            FreeEnergyEntry,
+        )
+
+        settings: BFESettings = ctx.settings
+        temperature_K = self._get_temperature(ctx.condition)
+
+        normalized = [dict(result) for result in results]
+        if not normalized:
+            return FreeEnergyConditionSummary(
+                label=ctx.condition.label,
+                config_path=str(ctx.condition.config_path),
+                temperature_K=temperature_K,
+                n_replicates=0,
+                units=settings.units,
+                entries=[],
+                polymer_types=[],
+                protein_groups=[],
+            )
+
+        grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+        for replicate_payload in normalized:
+            for entry in replicate_payload.get("entries", []):
+                key = (
+                    str(entry["polymer_type"]),
+                    str(entry["protein_group"]),
+                    str(entry.get("partition_name", "aa_class")),
+                )
+                grouped.setdefault(key, []).append(entry)
+
+        entries: list[FreeEnergyEntry] = []
+        for key, values in grouped.items():
+            polymer_type, protein_group, partition_name = key
+            delta_values = [
+                float(item["delta_G"])
+                for item in values
+                if item.get("delta_G") is not None and np.isfinite(float(item["delta_G"]))
+            ]
+            mean_delta = float(np.mean(delta_values)) if delta_values else None
+            sem_delta = (
+                float(
+                    np.std(np.asarray(delta_values, dtype=np.float64), ddof=1)
+                    / np.sqrt(len(delta_values))
+                )
+                if len(delta_values) >= 2
+                else 0.0 if len(delta_values) == 1 else None
+            )
+
+            contact_shares = [float(item["contact_share"]) for item in values]
+            expected_shares = [float(item["expected_share"]) for item in values]
+            enrichments = [float(item["enrichment_ratio"]) for item in values]
+            n_exposed = [int(item.get("n_exposed_in_group", 0)) for item in values]
+
+            entries.append(
+                FreeEnergyEntry(
+                    polymer_type=polymer_type,
+                    protein_group=protein_group,
+                    partition_name=partition_name,
+                    contact_share=float(np.mean(contact_shares)),
+                    expected_share=float(np.mean(expected_shares)),
+                    enrichment_ratio=float(np.mean(enrichments)),
+                    delta_G=mean_delta,
+                    delta_G_uncertainty=sem_delta,
+                    delta_G_per_replicate=delta_values,
+                    units=settings.units,
+                    temperature_K=temperature_K,
+                    n_replicates=len(delta_values),
+                    n_exposed_in_group=int(np.mean(n_exposed)) if n_exposed else 0,
+                )
+            )
+
+        return FreeEnergyConditionSummary(
+            label=ctx.condition.label,
+            config_path=str(ctx.condition.config_path),
+            temperature_K=temperature_K,
+            n_replicates=len(normalized),
+            units=settings.units,
+            entries=entries,
+            polymer_types=sorted({entry.polymer_type for entry in entries}),
+            protein_groups=sorted({entry.protein_group for entry in entries}),
+        )
 
     # === Compare (full override) ===
 
@@ -230,6 +359,16 @@ class BindingFreeEnergyAnalysis(Analysis):
         # Step 1: Build condition summaries
         condition_summaries: list[FreeEnergyConditionSummary] = []
         for cond in ctx.conditions:
+            aggregated = ctx.aggregated_results.get(cond.label)
+            if aggregated is not None:
+                try:
+                    condition_summaries.append(
+                        FreeEnergyConditionSummary.model_validate(aggregated)
+                    )
+                    continue
+                except ValidationError as exc:
+                    logger.warning("  Invalid aggregated BFE result for '%s': %s", cond.label, exc)
+
             try:
                 summary = self._build_condition_summary(cond, ctx, settings)
                 condition_summaries.append(summary)
@@ -240,8 +379,8 @@ class BindingFreeEnergyAnalysis(Analysis):
                 TypeError,
                 KeyError,
                 ValidationError,
-            ) as e:
-                logger.warning(f"  Skipping condition '{cond.label}': {e}")
+            ) as exc:
+                logger.warning("  Skipping condition '%s': %s", cond.label, exc)
 
         if not condition_summaries:
             logger.warning("No binding preference data found for any condition")
@@ -567,6 +706,35 @@ class BindingFreeEnergyAnalysis(Analysis):
             logger.warning(f"    Failed to compute binding preference for '{cond.label}'")
 
         return bp
+
+    def _load_binding_preference_from_analysis_dir(
+        self,
+        cond: Condition,
+        analysis_dir: Path,
+        settings: BFESettings,
+        recompute: bool,
+    ) -> Any:
+        """Load or compute binding preference from a condition analysis directory."""
+        from polyzymd.analyses.base import ComparisonContext
+
+        fake_ctx = ComparisonContext(
+            name=cond.label,
+            conditions=[cond],
+            excluded_conditions=[],
+            failed_conditions=[],
+            control_label=None,
+            analysis_dirs={cond.label: analysis_dir},
+            results_dir=analysis_dir / "comparison_stub",
+            equilibration="0ns",
+            settings=settings,
+            fdr_alpha=settings.fdr_alpha,
+            ttest_method="welch",
+            posthoc_method="ttest_bh",
+            recompute=recompute,
+            result_path=None,
+            aggregated_results={},
+        )
+        return self._load_binding_preference(cond, fake_ctx, settings)
 
     def _compute_dg_entries(
         self,
