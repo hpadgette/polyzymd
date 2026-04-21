@@ -599,6 +599,22 @@ def statistical_inefficiency(
     Chodera et al. (2007) J. Chem. Theory Comput. 3:26
     """
     x = np.asarray(timeseries, dtype=np.float64)
+
+    try:
+        from pymbar import timeseries as pymbar_timeseries
+    except ImportError:
+        logger.debug("pymbar not available; falling back to local statistical inefficiency")
+    else:
+        if not hasattr(pymbar_timeseries, "statistical_inefficiency"):
+            logger.debug(
+                "pymbar backend missing statistical_inefficiency; falling back to local method"
+            )
+        else:
+            try:
+                g = float(pymbar_timeseries.statistical_inefficiency(x, mintime=mintime, fft=fft))
+                return max(1.0, g)
+            except Exception as exc:  # pragma: no cover - defensive runtime policy
+                raise RuntimeError("pymbar statistical_inefficiency failed at runtime") from exc
     n = len(x)
 
     if n < 3:
@@ -701,8 +717,30 @@ def statistical_inefficiency_multiple(
     if not timeseries_list:
         return 1.0
 
-    # Convert to numpy arrays
     arrays = [np.asarray(ts, dtype=np.float64) for ts in timeseries_list]
+
+    try:
+        from pymbar import timeseries as pymbar_timeseries
+    except ImportError:
+        logger.debug("pymbar not available; falling back to local multi-series inefficiency")
+    else:
+        if not hasattr(pymbar_timeseries, "statistical_inefficiency_multiple"):
+            logger.debug(
+                "pymbar backend missing statistical_inefficiency_multiple; "
+                "falling back to local method"
+            )
+        else:
+            try:
+                g = float(
+                    pymbar_timeseries.statistical_inefficiency_multiple(arrays, mintime=mintime)
+                )
+                return max(1.0, g)
+            except Exception as exc:  # pragma: no cover - defensive runtime policy
+                raise RuntimeError(
+                    "pymbar statistical_inefficiency_multiple failed at runtime"
+                ) from exc
+
+    # Convert to numpy arrays
     lengths = np.array([len(a) for a in arrays])
     n_total = int(np.sum(lengths))
     max_length = int(np.max(lengths))

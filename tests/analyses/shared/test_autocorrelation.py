@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import sys
+import types
+
 import numpy as np
+import pytest
 
 from polyzymd.analyses.shared.autocorrelation import (
     ACFResult,
     _find_first_zero_crossing,
     compute_acf,
     estimate_correlation_time,
+    statistical_inefficiency,
+    statistical_inefficiency_multiple,
 )
 
 
@@ -74,3 +80,48 @@ def test_find_first_zero_crossing_returns_first_nonpositive_index() -> None:
 
     acf_with_exact_zero = np.array([1.0, 0.0, -0.1], dtype=np.float64)
     assert _find_first_zero_crossing(acf_with_exact_zero) == 1
+
+
+def test_statistical_inefficiency_uses_pymbar_backend_when_available(monkeypatch) -> None:
+    """pymbar backend should be used when import and call succeed."""
+
+    fake_timeseries = types.SimpleNamespace(
+        statistical_inefficiency=lambda x, mintime, fft: 4.2,
+        statistical_inefficiency_multiple=lambda x, mintime: 3.4,
+    )
+    fake_module = types.SimpleNamespace(timeseries=fake_timeseries)
+    monkeypatch.setitem(sys.modules, "pymbar", fake_module)
+
+    values = np.array([1.0, 2.0, 3.0, 2.0, 1.0], dtype=np.float64)
+    assert statistical_inefficiency(values) == pytest.approx(4.2)
+    assert statistical_inefficiency_multiple([values, values]) == pytest.approx(3.4)
+
+
+def test_statistical_inefficiency_falls_back_when_pymbar_missing(monkeypatch) -> None:
+    """Missing pymbar should trigger local fallback implementation."""
+    monkeypatch.setitem(sys.modules, "pymbar", None)
+
+    values = np.array([1.0, 1.5, 2.0, 2.5, 3.0], dtype=np.float64)
+    g = statistical_inefficiency(values)
+    assert g >= 1.0
+
+
+def test_statistical_inefficiency_raises_when_pymbar_runtime_fails(monkeypatch) -> None:
+    """Runtime pymbar failure should raise instead of silently falling back."""
+
+    def _raise(*args, **kwargs):
+        raise RuntimeError("backend failure")
+
+    fake_timeseries = types.SimpleNamespace(
+        statistical_inefficiency=_raise,
+        statistical_inefficiency_multiple=_raise,
+    )
+    fake_module = types.SimpleNamespace(timeseries=fake_timeseries)
+    monkeypatch.setitem(sys.modules, "pymbar", fake_module)
+
+    values = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64)
+    with pytest.raises(RuntimeError, match="pymbar statistical_inefficiency failed"):
+        statistical_inefficiency(values)
+
+    with pytest.raises(RuntimeError, match="pymbar statistical_inefficiency_multiple failed"):
+        statistical_inefficiency_multiple([values, values])
