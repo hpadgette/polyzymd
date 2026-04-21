@@ -85,6 +85,30 @@ class TestUnknownTopLevelKeys:
         config = ComparisonConfig.from_yaml(yaml_path)
         assert config is not None
 
+    def test_legacy_comparison_settings_merges_into_plugins(self, tmp_path: Path) -> None:
+        """Legacy comparison_settings should merge into plugin settings."""
+        yaml_path = tmp_path / "comparison.yaml"
+        yaml_path.write_text(
+            yaml.dump(
+                {
+                    "name": "legacy-compare-migration",
+                    "conditions": [
+                        {"label": "A", "config": "/fake/a.yaml", "replicates": [1]},
+                    ],
+                    "analysis_settings": {
+                        "contacts": {"cutoff": 4.0},
+                    },
+                    "comparison_settings": {
+                        "contacts": {"fdr_alpha": 0.01},
+                    },
+                }
+            )
+        )
+
+        config = ComparisonConfig.from_yaml(yaml_path)
+        assert config.plugins.contacts.cutoff == pytest.approx(4.0)
+        assert config.plugins.contacts.fdr_alpha == pytest.approx(0.01)
+
 
 class TestConditionReplicateValidation:
     """C8-H2: ConditionConfig should reject bad replicate lists."""

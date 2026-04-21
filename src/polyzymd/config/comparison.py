@@ -417,17 +417,26 @@ class PlotSettings(BaseModel):
             ):
                 _plot_models[analysis_name] = analysis_cls.PlotSettingsModel
 
-        # Check for deprecated "triad" key and give helpful warning
-        if "triad" in data and "triad" not in _plot_models:
+        # Check for deprecated "triad" key and migrate for compatibility
+        if "triad" in data and "catalytic_triad" in _plot_models and "catalytic_triad" not in data:
             import warnings
 
             warnings.warn(
                 "plot_settings key 'triad' has been renamed to 'catalytic_triad'. "
-                "Please update your comparison.yaml to use 'catalytic_triad' instead.",
+                "Treating it as 'catalytic_triad' for backward compatibility.",
                 FutureWarning,
                 stacklevel=2,
             )
-            # Do NOT silently remap — raise the normal unknown-key error below
+            data = {**data, "catalytic_triad": data["triad"]}
+            data.pop("triad", None)
+        elif "triad" in data and "triad" not in _plot_models:
+            import warnings
+
+            warnings.warn(
+                "plot_settings key 'triad' is deprecated and unsupported in this environment.",
+                FutureWarning,
+                stacklevel=2,
+            )
 
         global_data: dict[str, Any] = {}
         per_analysis: dict[str, BasePlotSettings] = {}
@@ -634,6 +643,39 @@ class ComparisonConfig(BaseModel):
                 "ignoring 'analysis_settings'."
             )
             data.pop("analysis_settings")
+
+        if "comparison_settings" in data:
+            legacy_compare = data.pop("comparison_settings")
+            if not isinstance(legacy_compare, dict):
+                logger.warning(
+                    "comparison.yaml legacy 'comparison_settings' must be a mapping; ignoring it"
+                )
+            else:
+                logger.warning(
+                    "comparison.yaml uses legacy 'comparison_settings:'; merging into 'plugins:' "
+                    "for backward compatibility."
+                )
+                plugins = data.setdefault("plugins", {})
+                if not isinstance(plugins, dict):
+                    logger.warning(
+                        "comparison.yaml 'plugins' is not a mapping; legacy 'comparison_settings' "
+                        "cannot be merged"
+                    )
+                else:
+                    for plugin_name, legacy_values in legacy_compare.items():
+                        if not isinstance(legacy_values, dict):
+                            continue
+                        existing = plugins.get(plugin_name)
+                        if isinstance(existing, dict):
+                            existing.update(legacy_values)
+                        elif existing is None:
+                            plugins[plugin_name] = dict(legacy_values)
+                        else:
+                            logger.warning(
+                                "Cannot merge legacy comparison_settings for plugin '%s' because "
+                                "plugins entry is not a mapping",
+                                plugin_name,
+                            )
 
         allowed_keys = {
             "name",
