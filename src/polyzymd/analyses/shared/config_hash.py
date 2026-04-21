@@ -189,6 +189,24 @@ def compute_cache_identity(
     return digest[:length]
 
 
+def dependency_fingerprint(dependencies: dict[str, str | None]) -> str:
+    """Compute a deterministic fingerprint for dependency cache identities.
+
+    Parameters
+    ----------
+    dependencies : dict[str, str | None]
+        Mapping of dependency analysis name to cache identity or digest.
+
+    Returns
+    -------
+    str
+        First 12 hexadecimal characters of a SHA-256 digest.
+    """
+    canonical = json.dumps(dependencies, sort_keys=True)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return digest[:12]
+
+
 def extract_settings_fingerprint_from_path(cache_path: str | Path) -> str | None:
     """Extract settings fingerprint from a cache filename when present.
 

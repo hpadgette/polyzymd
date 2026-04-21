@@ -65,6 +65,24 @@ class _FailingWorkerAnalysis(_WorkerAnalysis):
         raise RuntimeError("test error")
 
 
+class _DependentWorkerAnalysis(_WorkerAnalysis):
+    dependencies: ClassVar[tuple[str, ...]] = ("worker_dep",)
+
+
+class _PluginManifestWorkerAnalysis(_WorkerAnalysis):
+    """Worker plugin that writes a plugin-authored artifact manifest."""
+
+    def compute_replicate(self, ctx: Any, replicate: int) -> dict[str, Any]:
+        manifest_path = ctx.output_dir / "artifact_manifest.json"
+        manifest_path.write_text('{"source": "plugin"}', encoding="utf-8")
+        return super().compute_replicate(ctx, replicate)
+
+    def aggregate(self, ctx, results) -> dict[str, Any]:
+        manifest_path = ctx.output_dir / "artifact_manifest.json"
+        manifest_path.write_text('{"source": "plugin-aggregate"}', encoding="utf-8")
+        return super().aggregate(ctx, results)
+
+
 def test_run_replicate_once_saves_canonical_result(tmp_path: Path) -> None:
     """run_replicate_once should save result.json in the run directory."""
     analysis = _WorkerAnalysis()
@@ -83,6 +101,50 @@ def test_run_replicate_once_saves_canonical_result(tmp_path: Path) -> None:
     )
     assert result["value"] == 2.0
     assert (run_dir / "result.json").exists()
+    assert (run_dir / "artifact_manifest.json").exists()
+
+
+def test_run_replicate_once_preserves_plugin_manifest(tmp_path: Path) -> None:
+    """Orchestrator should not overwrite plugin-authored manifests."""
+    analysis = _PluginManifestWorkerAnalysis()
+    condition = Condition("Cond", tmp_path / "cfg.yaml", (1,), cast(Any, SimpleNamespace()))
+    settings = _WorkerSettings(scale=1.0)
+    run_dir = tmp_path / "analysis" / "cond" / "worker_toy" / "run_1"
+
+    run_replicate_once(
+        analysis,
+        condition,
+        settings,
+        "10ns",
+        run_dir,
+        replicate=1,
+        recompute=False,
+    )
+
+    assert (run_dir / "artifact_manifest.json").read_text(
+        encoding="utf-8"
+    ) == '{"source": "plugin"}'
+
+
+def test_run_analysis_preserves_plugin_aggregate_manifest(tmp_path: Path) -> None:
+    """Aggregate fallback manifest should not overwrite plugin-authored file."""
+    analysis = _PluginManifestWorkerAnalysis()
+    condition = Condition("Cond", tmp_path / "cfg.yaml", (1,), cast(Any, SimpleNamespace()))
+    settings = _WorkerSettings(scale=1.0)
+    output_dir = tmp_path / "analysis" / "cond" / "worker_toy"
+
+    run_analysis(
+        analysis=analysis,
+        condition=condition,
+        settings=settings,
+        equilibration="10ns",
+        output_dir=output_dir,
+        recompute=True,
+    )
+
+    assert (output_dir / "aggregated" / "artifact_manifest.json").read_text(
+        encoding="utf-8"
+    ) == '{"source": "plugin-aggregate"}'
 
 
 def test_run_analysis_raises_structured_replicate_error_on_worker_exception(tmp_path: Path) -> None:
@@ -122,6 +184,7 @@ def test_aggregate_condition_from_disk_loads_replicates(tmp_path: Path) -> None:
     )
     assert aggregated["n_replicates"] == 2
     assert (cond_dir / "aggregated" / "result.json").exists()
+    assert (cond_dir / "aggregated" / "artifact_manifest.json").exists()
 
 
 def test_aggregate_condition_from_disk_partial_missing(tmp_path: Path) -> None:
@@ -189,6 +252,53 @@ def test_finalize_comparison_from_disk_runs_compare_and_plot(
         settings=_WorkerSettings(),
         effective_control="A",
     )
+    assert (tmp_path / "comparison" / "worker_toy" / "artifact_manifest.json").exists()
+
+
+def test_finalize_comparison_with_dependencies_writes_manifest(tmp_path: Path) -> None:
+    """Dependency-bearing analyses should finalize without NameError."""
+    analysis = _DependentWorkerAnalysis()
+
+    cond = Condition("A", tmp_path / "a.yaml", (1,), cast(Any, SimpleNamespace()))
+    config = SimpleNamespace(
+        name="proj",
+        control=None,
+        conditions=[SimpleNamespace(label="A")],
+        defaults=SimpleNamespace(equilibration_time="10ns"),
+        plot_settings=PlotSettings(output_dir=tmp_path / "figures"),
+        source_path=tmp_path / "comparison.yaml",
+    )
+
+    analysis_dirs = {"A": tmp_path / "analysis" / "A" / "worker_toy"}
+    aggregated = {
+        "A": {"mean_value": 1.0, "sem_value": 0.0, "replicate_values": [1.0], "n_replicates": 1}
+    }
+
+    dep_dir = tmp_path / "comparison" / "worker_dep"
+    dep_dir.mkdir(parents=True, exist_ok=True)
+    (dep_dir / "result.json").write_text("{}", encoding="utf-8")
+
+    out = finalize_comparison_from_disk(
+        analysis=analysis,
+        config=cast(Any, config),
+        analysis_dirs=analysis_dirs,
+        aggregated_results=aggregated,
+        results_dir=tmp_path / "comparison" / "worker_toy",
+        figures_dir=tmp_path / "figures" / "worker_toy",
+        settings=_WorkerSettings(),
+        effective_control=None,
+        prepared_state={
+            "all_conditions": [cond],
+            "valid_conditions": [cond],
+            "excluded_conditions": [],
+            "condition_by_label": {"A": cond},
+            "equilibration": "10ns",
+            "settings": _WorkerSettings(),
+        },
+    )
+
+    assert out["comparison"] is not None
+    assert (tmp_path / "comparison" / "worker_toy" / "artifact_manifest.json").exists()
     assert out["comparison_path"].exists()
     assert out["plots"]
 

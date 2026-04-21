@@ -34,6 +34,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
+from polyzymd.analyses.artifacts import write_artifact_manifest
 from polyzymd.analyses.base import (
     AggregateContext,
     ComparisonContext,
@@ -51,6 +52,7 @@ from polyzymd.analyses.exceptions import (
     ReplicateError,
     ReplicateSkippedError,
 )
+from polyzymd.analyses.shared.config_hash import dependency_fingerprint, settings_fingerprint
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -102,6 +104,71 @@ def _check_compute_result(result: Any, method: str, analysis_name: str) -> None:
             f"{analysis_name}.{method}() returned None; expected dict or pydantic BaseModel"
         )
     _check_result_type(result, method, analysis_name)
+
+
+def _dependency_identity_for_condition(
+    *,
+    analysis: Analysis,
+    condition: Condition,
+    analysis_dir: Path,
+) -> str | None:
+    """Build dependency fingerprint for one condition when dependencies exist."""
+    if not analysis.dependencies:
+        return None
+
+    dep_payload: dict[str, str | None] = {}
+    for dep_name in analysis.dependencies:
+        dep_result = analysis_dir.parent / dep_name / "aggregated" / "result.json"
+        dep_payload[dep_name] = str(dep_result) if dep_result.exists() else None
+    return dependency_fingerprint(dep_payload)
+
+
+def _comparison_dependency_identity(
+    *,
+    analysis: Analysis,
+    results_dir: Path,
+) -> str | None:
+    """Build dependency fingerprint for comparison-stage outputs."""
+    if not analysis.dependencies:
+        return None
+
+    comparison_root = results_dir.parent
+    dep_payload: dict[str, str | None] = {}
+    for dep_name in analysis.dependencies:
+        dep_result = comparison_root / dep_name / "result.json"
+        dep_payload[dep_name] = str(dep_result) if dep_result.exists() else None
+    return dependency_fingerprint(dep_payload)
+
+
+def _write_artifact_manifest_fallback(
+    *,
+    analysis_name: str,
+    stage: str,
+    result: Any,
+    result_path: Path,
+    condition_label: str | None,
+    replicate: int | None,
+    settings_fp: str,
+    dependency_fp: str | None,
+) -> None:
+    """Write artifact manifest only when plugin did not create one.
+
+    Plugin-authored manifests are canonical and must never be overwritten.
+    """
+    manifest_path = result_path.parent / "artifact_manifest.json"
+    if manifest_path.exists():
+        return
+
+    write_artifact_manifest(
+        analysis_name=analysis_name,
+        stage=stage,
+        result=result,
+        result_path=result_path,
+        condition_label=condition_label,
+        replicate=replicate,
+        settings_fingerprint=settings_fp,
+        dependency_fingerprint=dependency_fp,
+    )
 
 
 def run_replicate_once(
@@ -165,6 +232,20 @@ def run_replicate_once(
     _check_compute_result(result, "compute_replicate", analysis.name)
     try:
         analysis.save_result(result, result_path)
+        _write_artifact_manifest_fallback(
+            analysis_name=analysis.name,
+            stage="replicate",
+            result=result,
+            result_path=result_path,
+            condition_label=condition.label,
+            replicate=replicate,
+            settings_fp=settings_fingerprint(settings),
+            dependency_fp=_dependency_identity_for_condition(
+                analysis=analysis,
+                condition=condition,
+                analysis_dir=output_dir.parent,
+            ),
+        )
     except OSError as save_err:
         raise ReplicateError(
             f"{analysis.name}: failed to save replicate result for "
@@ -255,6 +336,20 @@ def aggregate_condition_from_disk(
     _check_compute_result(aggregated, "aggregate", analysis.name)
     try:
         analysis.save_result(aggregated, agg_result_path)
+        _write_artifact_manifest_fallback(
+            analysis_name=analysis.name,
+            stage="aggregate",
+            result=aggregated,
+            result_path=agg_result_path,
+            condition_label=condition.label,
+            replicate=None,
+            settings_fp=settings_fingerprint(settings),
+            dependency_fp=_dependency_identity_for_condition(
+                analysis=analysis,
+                condition=condition,
+                analysis_dir=output_dir,
+            ),
+        )
     except OSError as save_err:
         raise AggregationError(
             f"{analysis.name}: failed to save aggregated result for "
@@ -386,6 +481,20 @@ def run_analysis(
     if recompute or not agg_result_path.exists():
         try:
             analysis.save_result(aggregated, agg_result_path)
+            _write_artifact_manifest_fallback(
+                analysis_name=analysis.name,
+                stage="aggregate",
+                result=aggregated,
+                result_path=agg_result_path,
+                condition_label=condition.label,
+                replicate=None,
+                settings_fp=settings_fingerprint(settings),
+                dependency_fp=_dependency_identity_for_condition(
+                    analysis=analysis,
+                    condition=condition,
+                    analysis_dir=output_dir,
+                ),
+            )
         except OSError as save_err:
             raise AggregationError(
                 f"{analysis.name}: failed to save aggregated result for "
@@ -768,6 +877,19 @@ def finalize_comparison_from_disk(
         _check_result_type(comparison_result, "compare", analysis.name)
         try:
             analysis.save_result(comparison_result, comparison_result_path)
+            _write_artifact_manifest_fallback(
+                analysis_name=analysis.name,
+                stage="comparison",
+                result=comparison_result,
+                result_path=comparison_result_path,
+                condition_label=None,
+                replicate=None,
+                settings_fp=settings_fingerprint(settings),
+                dependency_fp=_comparison_dependency_identity(
+                    analysis=analysis,
+                    results_dir=results_dir,
+                ),
+            )
         except OSError as save_err:
             raise ComparisonError(
                 f"{analysis.name}: failed to save comparison result: {save_err}"
