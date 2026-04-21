@@ -97,6 +97,7 @@ scikit-learn        = ">=1.0"
 pandas              = ">=2.0"
 matplotlib          = ">=3.5"
 seaborn             = ">=0.12"
+pymbar              = ">=4.0"
 
 # Documentation toolchain
 sphinx              = ">=6.0"
