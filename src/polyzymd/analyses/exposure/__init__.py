@@ -4,10 +4,11 @@ Combines per-frame SASA (MDTraj shrake_rupley) with polymer-protein contact data
 to classify residues, detect chaperone events, compute enrichment, and statistically
 compare conditions.
 
-This is a **comparator-only** analysis: the real work happens in ``compare()``.
-``compute_replicate()`` and ``aggregate()`` return ``None`` because the exposure
-pipeline needs both SASA and contacts simultaneously — the per-replicate computation
-is orchestrated within ``compare()`` directly.
+This plugin follows the normal analysis lifecycle:
+
+- ``compute_replicate()`` computes replicate-level exposure metrics
+- ``aggregate()`` builds condition summaries
+- ``compare()`` performs cross-condition statistics
 
 Plugin contract
 ---------------
@@ -15,7 +16,7 @@ Plugin contract
 - ``aliases = ()``
 - ``dependencies = ("contacts",)`` — contacts must be pre-computed
 - ``min_replicates = 2``
-- ``compare()`` is fully overridden (custom multi-metric flow)
+- ``compare()`` is overridden (custom multi-metric flow)
 - ``filter_conditions()`` excludes no-polymer conditions
 - ``plot()`` generates 2 figure types via private module-level functions
 """
@@ -31,11 +32,13 @@ import numpy as np
 from pydantic import BaseModel, Field, field_validator
 
 from polyzymd.analyses.base import (
+    AggregateContext,
     Analysis,
     ComparisonContext,
     Condition,
     MetricValue,
     PlotContext,
+    ReplicateContext,
     SlurmResourceHint,
 )
 from polyzymd.analyses.shared.config_hash import settings_fingerprint
@@ -136,9 +139,8 @@ class ExposureAnalysis(Analysis):
     - Polymer-protein contact data (from contacts analysis)
     - Residue classification (stably buried / transient / stably exposed)
 
-    This is a **comparator-only** plugin: ``compute_replicate()`` and
-    ``aggregate()`` return ``None``. All computation is orchestrated
-    within ``compare()``.
+    This plugin uses the standard lifecycle and performs custom
+    comparison logic in ``compare()``.
 
     Class Attributes
     ----------------
@@ -160,9 +162,120 @@ class ExposureAnalysis(Analysis):
     aliases: ClassVar[tuple[str, ...]] = ()
     dependencies: ClassVar[tuple[str, ...]] = ("contacts",)
     min_replicates: ClassVar[int] = 2
-    has_compute_stage: ClassVar[bool] = False
-    has_aggregate_stage: ClassVar[bool] = False
     slurm_resource_hint: ClassVar[SlurmResourceHint | None] = SlurmResourceHint(mem="16G")
+
+    def compute_replicate(self, ctx: ReplicateContext, replicate: int) -> dict[str, Any]:
+        """Compute exposure metrics for one replicate.
+
+        Parameters
+        ----------
+        ctx : ReplicateContext
+            Framework replicate context.
+        replicate : int
+            Replicate index.
+
+        Returns
+        -------
+        dict[str, Any]
+            Replicate-level exposure summary.
+        """
+        result = self._load_or_compute_replicate(
+            cond=ctx.condition,
+            replicate=replicate,
+            settings=ctx.settings,
+            exposure_analysis_dir=ctx.output_dir.parent,
+            contacts_analysis_dir=ctx.output_dir.parent.parent / "contacts",
+            recompute=ctx.recompute,
+            equilibration=ctx.equilibration,
+        )
+        if result is None:
+            return {
+                "replicate": replicate,
+                "chaperone_fraction": 0.0,
+                "transient_fraction": 0.0,
+                "n_transient": 0.0,
+                "total_chaperone_events": 0.0,
+                "total_unassisted_events": 0.0,
+                "enrichment_entries": [],
+            }
+
+        dynamics, enrichment = result
+        transient_residues = dynamics.transient_residues()
+        chap_fraction = (
+            float(np.mean([res.chaperone_fraction for res in transient_residues]))
+            if transient_residues
+            else 0.0
+        )
+
+        return {
+            "replicate": replicate,
+            "chaperone_fraction": chap_fraction,
+            "transient_fraction": float(dynamics.n_transient() / max(1, dynamics.n_residues)),
+            "n_transient": float(dynamics.n_transient()),
+            "total_chaperone_events": float(dynamics.total_chaperone_events()),
+            "total_unassisted_events": float(dynamics.total_unassisted_events()),
+            "enrichment_entries": [entry.model_dump(mode="json") for entry in enrichment.entries],
+        }
+
+    def aggregate(self, ctx: AggregateContext, results: Sequence[Any]) -> Any:
+        """Aggregate replicate exposure metrics for one condition."""
+        from polyzymd.analyses.exposure._comparison_results import ExposureConditionSummary
+        from polyzymd.analyses.shared.statistics import compute_sem
+
+        normalized = [dict(result) for result in results]
+        chap_fractions = [float(item["chaperone_fraction"]) for item in normalized]
+        transient_fractions = [float(item["transient_fraction"]) for item in normalized]
+        n_transient = [float(item["n_transient"]) for item in normalized]
+        total_chap = [float(item["total_chaperone_events"]) for item in normalized]
+        total_unassisted = [float(item["total_unassisted_events"]) for item in normalized]
+
+        chap_sem = compute_sem(chap_fractions).sem if len(chap_fractions) > 1 else 0.0
+        transient_sem = (
+            compute_sem(transient_fractions).sem if len(transient_fractions) > 1 else 0.0
+        )
+
+        enrichment_by_ptype: dict[str, dict[str, float]] = {}
+        polymer_types: set[str] = set()
+        aa_groups: set[str] = set()
+        for item in normalized:
+            for entry in item.get("enrichment_entries", []):
+                polymer_types.add(str(entry["polymer_type"]))
+                aa_groups.add(str(entry["aa_group"]))
+
+        polymer_labels = sorted(polymer_types)
+        aa_labels = sorted(aa_groups)
+        for polymer_type in polymer_labels:
+            enrichment_by_ptype[polymer_type] = {}
+            for aa_group in aa_labels:
+                values: list[float] = []
+                for item in normalized:
+                    for entry in item.get("enrichment_entries", []):
+                        if entry["polymer_type"] == polymer_type and entry["aa_group"] == aa_group:
+                            values.append(float(entry["enrichment_residue"]))
+                enrichment_by_ptype[polymer_type][aa_group] = (
+                    float(np.mean(values)) if values else float("nan")
+                )
+
+        return ExposureConditionSummary(
+            label=ctx.condition.label,
+            config_path=str(ctx.condition.config_path),
+            n_replicates=len(normalized),
+            replicate_values=chap_fractions,
+            mean_chaperone_fraction=float(np.mean(chap_fractions)) if chap_fractions else 0.0,
+            sem_chaperone_fraction=float(chap_sem),
+            mean_transient_fraction=(
+                float(np.mean(transient_fractions)) if transient_fractions else 0.0
+            ),
+            sem_transient_fraction=float(transient_sem),
+            mean_n_transient=float(np.mean(n_transient)) if n_transient else 0.0,
+            mean_total_chaperone_events=float(np.mean(total_chap)) if total_chap else 0.0,
+            mean_total_unassisted_events=(
+                float(np.mean(total_unassisted)) if total_unassisted else 0.0
+            ),
+            enrichment_by_polymer_type=enrichment_by_ptype,
+            polymer_types=polymer_labels,
+            aa_groups=aa_labels,
+        )
 
     # === Compare (full override) ===
 
@@ -215,12 +328,22 @@ class ExposureAnalysis(Analysis):
         # Step 1: Load/compute per condition
         summaries: list[ExposureConditionSummary] = []
         for cond in conditions:
+            aggregated = ctx.aggregated_results.get(cond.label)
+            if aggregated is not None:
+                try:
+                    summaries.append(ExposureConditionSummary.model_validate(aggregated))
+                    continue
+                except Exception as exc:
+                    logger.warning(
+                        "  Invalid aggregated exposure result for '%s': %s", cond.label, exc
+                    )
+
             try:
                 summary = self._build_condition_summary(cond, ctx, settings)
                 summaries.append(summary)
-            except (FileNotFoundError, ValueError, OSError, IndexError) as e:
+            except (FileNotFoundError, ValueError, OSError, IndexError) as exc:
                 logger.debug("Full traceback:", exc_info=True)
-                logger.warning(f"  Skipping condition '{cond.label}': {e}")
+                logger.warning("  Skipping condition '%s': %s", cond.label, exc)
 
         if not summaries:
             logger.warning("No conditions with valid data — skipping exposure comparison")

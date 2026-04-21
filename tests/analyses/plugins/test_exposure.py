@@ -150,18 +150,13 @@ class TestSettings:
 
 
 # ===========================================================================
-# compute_replicate / aggregate (no-op)
+# compute_replicate / aggregate lifecycle
 # ===========================================================================
 
 
 class TestNoOp:
-    def test_compute_replicate_returns_none(self):
-        """compute_replicate is a no-op for compare-only exposure analysis.
-
-        Exposure sets ``has_compute_stage = False``, so the base Analysis
-        implementation returns ``None`` instead of requiring per-replicate
-        compute behavior.
-        """
+    def test_compute_replicate_returns_result_dict(self):
+        """compute_replicate should return replicate-level metrics."""
         from polyzymd.analyses.base import Condition, ReplicateContext
         from polyzymd.analyses.exposure import ExposureAnalysis, ExposureSettings
 
@@ -182,14 +177,12 @@ class TestNoOp:
             recompute=False,
             settings=ExposureSettings(),
         )
-        assert analysis.compute_replicate(ctx, 1) is None
+        result = analysis.compute_replicate(ctx, 1)
+        assert isinstance(result, dict)
+        assert result["replicate"] == 1
 
-    def test_aggregate_returns_none(self):
-        """aggregate is a no-op because exposure is comparator-only.
-
-        Exposure sets ``has_aggregate_stage = False``, so aggregation is
-        intentionally skipped and handled inside ``compare()``.
-        """
+    def test_aggregate_returns_condition_summary(self):
+        """aggregate should produce a condition-level summary."""
         from polyzymd.analyses.base import AggregateContext, Condition
         from polyzymd.analyses.exposure import ExposureAnalysis, ExposureSettings
 
@@ -208,7 +201,8 @@ class TestNoOp:
             equilibration="10ns",
             settings=ExposureSettings(),
         )
-        assert analysis.aggregate(ctx, []) is None
+        summary = analysis.aggregate(ctx, [])
+        assert summary.label == "test"
 
     def test_compare_method_overrides_default_analysis_compare(self):
         """Exposure must override compare for custom multi-metric flow."""
@@ -828,8 +822,8 @@ class TestLifecycle:
         assert ExposureAnalysis.aliases == ()
         assert ExposureAnalysis.dependencies == ("contacts",)
         assert ExposureAnalysis.min_replicates == 2
-        assert ExposureAnalysis.has_compute_stage is False
-        assert ExposureAnalysis.has_aggregate_stage is False
+        assert ExposureAnalysis.has_compute_stage is True
+        assert ExposureAnalysis.has_aggregate_stage is True
         assert ExposureAnalysis.execution_cost_hint == "high"
 
     def test_repr(self):
