@@ -27,10 +27,8 @@ Sign convention
     S > 0  →  net unfavorable (avoidance dominates)
     S = 0  →  contacts match the surface-availability reference
 
-This is a **comparator-only** analysis: ``compute_replicate()`` and
-``aggregate()`` return ``None``.  All computation is orchestrated within
-``compare()`` which loads cached binding preference data from the contacts
-analysis layer.
+This plugin follows the standard lifecycle. Condition-level affinity summaries
+are produced in ``aggregate()`` and consumed in ``compare()``.
 
 Plugin contract
 ---------------
@@ -55,12 +53,14 @@ import numpy as np
 from pydantic import BaseModel, Field, field_validator
 
 from polyzymd.analyses.base import (
+    AggregateContext,
     Analysis,
     BasePlotSettings,
     ComparisonContext,
     Condition,
     MetricValue,
     PlotContext,
+    ReplicateContext,
 )
 from polyzymd.analyses.polymer_affinity._plot_settings import AffinityPlotSettings
 from polyzymd.analyses.shared.plotting import (
@@ -159,9 +159,8 @@ class PolymerAffinityAnalysis(Analysis):
     The total score is summed across all polymer types and protein groups.
     More negative = stronger net polymer-protein affinity.
 
-    This is a **comparator-only** plugin: ``compute_replicate()`` and
-    ``aggregate()`` return ``None``.  The full pipeline is orchestrated
-    within ``compare()``.
+    This plugin uses the standard lifecycle and keeps custom cross-condition
+    comparison logic in ``compare()``.
 
     Statistical comparisons use per-replicate total scores and are only
     computed between conditions at the same simulation temperature.
@@ -187,9 +186,133 @@ class PolymerAffinityAnalysis(Analysis):
     aliases: ClassVar[tuple[str, ...]] = ("pa",)
     dependencies: ClassVar[tuple[str, ...]] = ("contacts",)
     min_replicates: ClassVar[int] = 1
-    has_compute_stage: ClassVar[bool] = False
-    has_aggregate_stage: ClassVar[bool] = False
     settings_path_fields: ClassVar[tuple[str, ...]] = ("enzyme_pdb_for_sasa",)
+
+    def compute_replicate(self, ctx: ReplicateContext, replicate: int) -> dict[str, Any]:
+        """Compute per-replicate polymer affinity summary payload."""
+        settings: PolymerAffinitySettings = ctx.settings
+        cond_single = Condition(
+            label=ctx.condition.label,
+            config_path=ctx.condition.config_path,
+            replicates=(replicate,),
+            sim_config=ctx.condition.sim_config,
+        )
+        summary = self._build_condition_summary_from_analysis_dir(
+            cond_single,
+            ctx.output_dir.parent,
+            settings,
+        )
+        return {
+            "replicate": replicate,
+            "summary": summary.model_dump(mode="json"),
+        }
+
+    def aggregate(self, ctx: AggregateContext, results: Sequence[Any]) -> Any:
+        """Aggregate per-replicate affinity summaries for one condition."""
+        import numpy as np
+
+        from polyzymd.analyses.polymer_affinity._comparison_results import (
+            AffinityScoreConditionSummary,
+            AffinityScoreEntry,
+            PolymerTypeScore,
+        )
+
+        _ = ctx.settings
+        normalized = [dict(result) for result in results]
+        summaries = [
+            AffinityScoreConditionSummary.model_validate(item.get("summary", {}))
+            for item in normalized
+            if item.get("summary") is not None
+        ]
+
+        if not summaries:
+            return AffinityScoreConditionSummary(
+                label=ctx.condition.label,
+                config_path=str(ctx.condition.config_path),
+                temperature_K=self._get_temperature(ctx.condition),
+                n_replicates=0,
+                entries=[],
+                polymer_type_scores=[],
+                polymer_types=[],
+                protein_groups=[],
+            )
+
+        grouped: dict[tuple[str, str, str], list[AffinityScoreEntry]] = {}
+        for summary in summaries:
+            for entry in summary.entries:
+                key = (entry.polymer_type, entry.protein_group, entry.partition_name)
+                grouped.setdefault(key, []).append(entry)
+
+        entries: list[AffinityScoreEntry] = []
+        for (polymer_type, protein_group, partition_name), values in grouped.items():
+            affinity_values = [
+                float(v.affinity_score) for v in values if v.affinity_score is not None
+            ]
+            n_contacts = [float(v.n_contacts) for v in values]
+            dg_values = [
+                float(v.delta_G_per_contact) for v in values if v.delta_G_per_contact is not None
+            ]
+            mcf_values = [float(v.mean_contact_fraction) for v in values]
+            contact_share = [float(v.contact_share) for v in values]
+            expected_share = [float(v.expected_share) for v in values]
+            n_exposed = [int(v.n_exposed_in_group) for v in values]
+
+            score_mean = float(np.mean(affinity_values)) if affinity_values else None
+            score_sem = (
+                float(
+                    np.std(np.asarray(affinity_values, dtype=np.float64), ddof=1)
+                    / np.sqrt(len(affinity_values))
+                )
+                if len(affinity_values) >= 2
+                else 0.0 if len(affinity_values) == 1 else None
+            )
+
+            entries.append(
+                AffinityScoreEntry(
+                    polymer_type=polymer_type,
+                    protein_group=protein_group,
+                    partition_name=partition_name,
+                    n_contacts=float(np.mean(n_contacts)),
+                    delta_G_per_contact=float(np.mean(dg_values)) if dg_values else None,
+                    affinity_score=score_mean,
+                    affinity_score_uncertainty=score_sem,
+                    affinity_score_per_replicate=affinity_values,
+                    mean_contact_fraction=float(np.mean(mcf_values)),
+                    n_exposed_in_group=int(np.mean(n_exposed)) if n_exposed else 0,
+                    contact_share=float(np.mean(contact_share)),
+                    expected_share=float(np.mean(expected_share)),
+                    temperature_K=float(np.mean([s.temperature_K for s in summaries])),
+                    n_replicates=len(affinity_values),
+                )
+            )
+
+        polymer_type_scores: list[PolymerTypeScore] = self._aggregate_polymer_type_scores(entries)
+        total_score = sum(score.total_score for score in polymer_type_scores)
+        total_n_contacts = sum(score.total_n_contacts for score in polymer_type_scores)
+        total_per_replicate = self._compute_total_per_replicate_scores(polymer_type_scores)
+        total_unc = (
+            float(
+                np.std(np.asarray(total_per_replicate, dtype=np.float64), ddof=1)
+                / np.sqrt(len(total_per_replicate))
+            )
+            if len(total_per_replicate) >= 2
+            else 0.0 if len(total_per_replicate) == 1 else None
+        )
+
+        return AffinityScoreConditionSummary(
+            label=ctx.condition.label,
+            config_path=str(ctx.condition.config_path),
+            temperature_K=float(np.mean([summary.temperature_K for summary in summaries])),
+            n_replicates=len(summaries),
+            total_score=total_score,
+            total_score_uncertainty=total_unc,
+            total_score_per_replicate=total_per_replicate,
+            total_n_contacts=total_n_contacts,
+            polymer_type_scores=polymer_type_scores,
+            entries=entries,
+            polymer_types=sorted({entry.polymer_type for entry in entries}),
+            protein_groups=sorted({entry.protein_group for entry in entries}),
+        )
 
     # === Compare (full override) ===
 
@@ -226,11 +349,25 @@ class PolymerAffinityAnalysis(Analysis):
         # Step 1: Build condition summaries
         condition_summaries: list[AffinityScoreConditionSummary] = []
         for cond in ctx.conditions:
+            aggregated = ctx.aggregated_results.get(cond.label)
+            if aggregated is not None:
+                try:
+                    condition_summaries.append(
+                        AffinityScoreConditionSummary.model_validate(aggregated)
+                    )
+                    continue
+                except Exception as exc:
+                    logger.warning(
+                        "  Invalid aggregated polymer affinity result for '%s': %s",
+                        cond.label,
+                        exc,
+                    )
+
             try:
                 summary = self._build_condition_summary(cond, ctx, settings)
                 condition_summaries.append(summary)
-            except (FileNotFoundError, OSError, ValueError, TypeError, KeyError) as e:
-                logger.warning(f"  Skipping condition '{cond.label}': {e}")
+            except (FileNotFoundError, OSError, ValueError, TypeError, KeyError) as exc:
+                logger.warning("  Skipping condition '%s': %s", cond.label, exc)
 
         if not condition_summaries:
             logger.warning("No binding preference data found for any condition")
@@ -470,6 +607,32 @@ class PolymerAffinityAnalysis(Analysis):
             polymer_types=polymer_types,
             protein_groups=protein_groups,
         )
+
+    def _build_condition_summary_from_analysis_dir(
+        self,
+        cond: Condition,
+        analysis_dir: Path,
+        settings: PolymerAffinitySettings,
+    ) -> Any:
+        """Build one condition summary from an analysis directory."""
+        fake_ctx = ComparisonContext(
+            name=cond.label,
+            conditions=[cond],
+            excluded_conditions=[],
+            failed_conditions=[],
+            control_label=None,
+            analysis_dirs={cond.label: analysis_dir},
+            results_dir=analysis_dir / "comparison_stub",
+            equilibration="0ns",
+            settings=settings,
+            recompute=False,
+            fdr_alpha=settings.fdr_alpha,
+            ttest_method="welch",
+            posthoc_method="ttest_bh",
+            result_path=None,
+            aggregated_results={},
+        )
+        return self._build_condition_summary(cond, fake_ctx, settings)
 
     def _get_temperature(self, cond: Condition) -> float:
         """Extract simulation temperature from condition's sim_config.

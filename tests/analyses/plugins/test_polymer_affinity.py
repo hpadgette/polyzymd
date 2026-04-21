@@ -4,7 +4,7 @@ Coverage:
 - Discovery (registered by name and alias)
 - Class attributes (name, Settings, aliases, dependencies, min_replicates)
 - Settings validation (threshold range, defaults)
-- compute_replicate / aggregate (no-op)
+- compute_replicate / aggregate lifecycle behavior
 - filter_conditions (excludes no-polymer)
 - compare (full override with temperature-aware pairwise)
 - affinity score computation helpers
@@ -170,17 +170,20 @@ class TestSettings:
 
 
 # ===========================================================================
-# compute_replicate / aggregate (no-op)
+# compute_replicate / aggregate lifecycle
 # ===========================================================================
 
 
 class TestNoOp:
-    def test_compute_replicate_returns_none(self):
-        """Compare-only plugins must no-op compute_replicate by contract."""
+    def test_compute_replicate_returns_payload(self):
+        """Lifecycle plugin should return replicate payload from compute stage."""
         from polyzymd.analyses.base import Condition, ReplicateContext
         from polyzymd.analyses.polymer_affinity import (
             PolymerAffinityAnalysis,
             PolymerAffinitySettings,
+        )
+        from polyzymd.analyses.polymer_affinity._comparison_results import (
+            AffinityScoreConditionSummary,
         )
 
         analysis = PolymerAffinityAnalysis()
@@ -200,10 +203,26 @@ class TestNoOp:
             recompute=False,
             settings=PolymerAffinitySettings(),
         )
-        assert analysis.compute_replicate(ctx, 1) is None
+        with patch.object(
+            analysis,
+            "_build_condition_summary_from_analysis_dir",
+            return_value=AffinityScoreConditionSummary(
+                label="test",
+                config_path="/tmp/config.yaml",
+                temperature_K=300.0,
+                n_replicates=1,
+                entries=[],
+                polymer_types=[],
+                protein_groups=[],
+            ),
+        ):
+            payload = analysis.compute_replicate(ctx, 1)
 
-    def test_aggregate_returns_none(self):
-        """Compare-only plugins must no-op aggregate by contract."""
+        assert payload["replicate"] == 1
+        assert "summary" in payload
+
+    def test_aggregate_returns_summary(self):
+        """Lifecycle plugin should return a condition summary in aggregate stage."""
         from polyzymd.analyses.base import AggregateContext, Condition
         from polyzymd.analyses.polymer_affinity import (
             PolymerAffinityAnalysis,
@@ -225,14 +244,16 @@ class TestNoOp:
             equilibration="10ns",
             settings=PolymerAffinitySettings(),
         )
-        assert analysis.aggregate(ctx, []) is None
+        summary = analysis.aggregate(ctx, [])
+        assert summary.label == "test"
+        assert summary.n_replicates == 0
 
-    def test_compare_only_stage_flags(self):
-        """Polymer affinity disables compute and aggregate stages explicitly."""
+    def test_lifecycle_stage_flags(self):
+        """Polymer affinity enables compute and aggregate lifecycle stages."""
         from polyzymd.analyses.polymer_affinity import PolymerAffinityAnalysis
 
-        assert PolymerAffinityAnalysis.has_compute_stage is False
-        assert PolymerAffinityAnalysis.has_aggregate_stage is False
+        assert PolymerAffinityAnalysis.has_compute_stage is True
+        assert PolymerAffinityAnalysis.has_aggregate_stage is True
 
     def test_compare_is_overridden(self):
         """Plugin must override Analysis.compare for custom comparison logic."""
@@ -1455,8 +1476,8 @@ class TestLifecycle:
         analysis = PolymerAffinityAnalysis()
         assert PolymerAffinityAnalysis.name == "polymer_affinity"
         assert PolymerAffinityAnalysis.Settings is PolymerAffinitySettings
-        assert PolymerAffinityAnalysis.has_compute_stage is False
-        assert PolymerAffinityAnalysis.has_aggregate_stage is False
+        assert PolymerAffinityAnalysis.has_compute_stage is True
+        assert PolymerAffinityAnalysis.has_aggregate_stage is True
         assert PolymerAffinityAnalysis.compare is not Analysis.compare
         assert analysis.extract_metrics({"dummy": 1}) == {}
         assert "polymer_affinity" in str(analysis)
@@ -1648,7 +1669,7 @@ class TestConditionHasPolymer:
 
 class TestDeserialization:
     def test_deserialize_result_fallback_to_json(self, tmp_path):
-        """Without AggregatedResultClass, _deserialize_result returns a dict via json.loads."""
+        """Without AggregatedResultClass, _deserialize_result returns dict via json.loads."""
         from polyzymd.analyses.polymer_affinity import PolymerAffinityAnalysis
         from polyzymd.analyses.polymer_affinity._comparison_results import (
             PolymerAffinityScoreResult,
@@ -1656,7 +1677,7 @@ class TestDeserialization:
 
         analysis = PolymerAffinityAnalysis()
 
-        # AggregatedResultClass should not be set for compare-only plugins
+        # AggregatedResultClass is optional for custom compare implementations
         assert analysis.AggregatedResultClass is None
 
         result = PolymerAffinityScoreResult(
