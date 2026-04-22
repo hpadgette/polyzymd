@@ -1135,8 +1135,20 @@ class DistancesAnalysis(Analysis):
         ranking_by_pair = bundle.ranking_by_entity
         comparisons: list[DistancePairwiseComparison] = bundle.pairwise_results
         anova_by_pair = bundle.anova_results
+        active_pair_labels = bundle.active_entities
 
-        for pair_label in pair_labels:
+        inactive_pairs = [label for label in pair_labels if label not in active_pair_labels]
+        if inactive_pairs:
+            logger.warning(
+                "Skipping configured distance pairs with no condition data: %s",
+                ", ".join(inactive_pairs),
+            )
+
+        if not active_pair_labels:
+            logger.warning("distances: no configured pairs had comparable condition data")
+            return None
+
+        for pair_label in active_pair_labels:
             pair_data = []
             for summary in summaries:
                 try:
@@ -1177,8 +1189,8 @@ class DistancesAnalysis(Analysis):
         result = DistanceComparisonResult(
             metric="mean_distance",
             name=ctx.name,
-            n_pairs=len(settings.pairs),
-            pair_labels=pair_labels,
+            n_pairs=len(active_pair_labels),
+            pair_labels=active_pair_labels,
             control_label=effective_control,
             conditions=summaries,
             pairwise_comparisons=comparisons,
@@ -1193,7 +1205,7 @@ class DistancesAnalysis(Analysis):
         )
 
         # Log rankings
-        for pair_label in pair_labels:
+        for pair_label in active_pair_labels:
             logger.info(f"Ranking for '{pair_label}': {ranking_by_pair[pair_label]}")
 
         return result

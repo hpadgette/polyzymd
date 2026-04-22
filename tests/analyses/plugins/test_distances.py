@@ -736,6 +736,40 @@ class TestCompare:
         # fraction_ranking_by_pair should be present since mock has fractions
         assert result.fraction_ranking_by_pair is not None
 
+    def test_compare_excludes_configured_pair_missing_in_all_conditions(self, tmp_path):
+        """Metadata should only include active pairs with condition data."""
+        analysis, ctx, _labels = self._make_analysis_and_ctx(tmp_path, n_conditions=2)
+
+        with patch.object(
+            analysis,
+            "_load_aggregated_result",
+            side_effect=lambda _agg_dir: _make_mock_agg_result(n_pairs=1),
+        ):
+            result = analysis.compare(ctx)
+
+        assert result is not None
+        assert result.n_pairs == 1
+        assert result.pair_labels == ["Alpha"]
+        assert set(result.ranking_by_pair) == {"Alpha"}
+
+    def test_compare_handles_partially_available_pair_without_keyerror(self, tmp_path):
+        """Pairs present in only some conditions should not break metadata paths."""
+        analysis, ctx, _labels = self._make_analysis_and_ctx(tmp_path, n_conditions=2)
+
+        def mock_load(agg_dir):
+            label = agg_dir.parent.parent.name
+            if label == "Control":
+                return _make_mock_agg_result(n_pairs=2)
+            return _make_mock_agg_result(n_pairs=1)
+
+        with patch.object(analysis, "_load_aggregated_result", side_effect=mock_load):
+            result = analysis.compare(ctx)
+
+        assert result is not None
+        assert result.n_pairs == 2
+        assert result.pair_labels == ["Alpha", "Beta"]
+        assert "Beta" in result.ranking_by_pair
+
 
 # ---------------------------------------------------------------------------
 # _compare_pair
