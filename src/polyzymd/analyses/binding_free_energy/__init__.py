@@ -296,17 +296,34 @@ class BindingFreeEnergyAnalysis(Analysis):
             enrichments = [float(item["enrichment_ratio"]) for item in values]
             n_exposed = [int(item.get("n_exposed_in_group", 0)) for item in values]
 
+            mean_contact_share = float(np.mean(contact_shares))
+            mean_expected_share = float(np.mean(expected_shares))
+            mean_enrichment_ratio = float(np.mean(enrichments))
+
+            if mean_delta is not None:
+                effective_enrichment_ratio = float(math.exp(-mean_delta / reduction_kT))
+                effective_expected_share = mean_expected_share
+                effective_contact_share = effective_expected_share * effective_enrichment_ratio
+            else:
+                effective_enrichment_ratio = mean_enrichment_ratio
+                effective_expected_share = mean_expected_share
+                effective_contact_share = mean_contact_share
+
             entries.append(
                 FreeEnergyEntry(
                     polymer_type=polymer_type,
                     protein_group=protein_group,
                     partition_name=partition_name,
-                    contact_share=float(np.mean(contact_shares)),
-                    expected_share=float(np.mean(expected_shares)),
-                    enrichment_ratio=float(np.mean(enrichments)),
+                    contact_share=effective_contact_share,
+                    expected_share=effective_expected_share,
+                    enrichment_ratio=effective_enrichment_ratio,
                     delta_G=mean_delta,
                     delta_G_uncertainty=sem_delta,
                     delta_G_per_replicate=delta_values,
+                    mean_contact_share=mean_contact_share,
+                    mean_expected_share=mean_expected_share,
+                    mean_enrichment_ratio=mean_enrichment_ratio,
+                    effective_enrichment_ratio=effective_enrichment_ratio,
                     units=settings.units,
                     temperature_K=temperature_K,
                     n_replicates=len(delta_values),
@@ -899,6 +916,10 @@ class BindingFreeEnergyAnalysis(Analysis):
             delta_G=delta_G,
             delta_G_uncertainty=delta_G_unc,
             delta_G_per_replicate=dg_per_rep,
+            mean_contact_share=cs,
+            mean_expected_share=es,
+            mean_enrichment_ratio=enrichment_ratio,
+            effective_enrichment_ratio=enrichment_ratio,
             units=units,
             temperature_K=temperature_K,
             n_replicates=len(dg_per_rep),
@@ -939,6 +960,10 @@ class BindingFreeEnergyAnalysis(Analysis):
                         delta_G=delta_G,
                         delta_G_uncertainty=None,
                         delta_G_per_replicate=[delta_G],
+                        mean_contact_share=cs,
+                        mean_expected_share=es,
+                        mean_enrichment_ratio=enrichment_ratio,
+                        effective_enrichment_ratio=enrichment_ratio,
                         units=units,
                         temperature_K=temperature_K,
                         n_replicates=1,
@@ -968,6 +993,10 @@ class BindingFreeEnergyAnalysis(Analysis):
                             delta_G=delta_G,
                             delta_G_uncertainty=None,
                             delta_G_per_replicate=[delta_G],
+                            mean_contact_share=cs,
+                            mean_expected_share=es,
+                            mean_enrichment_ratio=enrichment_ratio,
+                            effective_enrichment_ratio=enrichment_ratio,
                             units=units,
                             temperature_K=temperature_K,
                             n_replicates=1,

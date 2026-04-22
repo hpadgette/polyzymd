@@ -125,14 +125,24 @@ class FreeEnergyEntry(BaseModel):
     partition_name : str
         Name of the partition this group belongs to (e.g., "aa_class").
     contact_share : float
-        Observed fraction of polymer contacts directed at this group.
-        This is P_obs in ΔG_sel = -kT·ln(P_obs / P_ref).
+        Effective observed fraction consistent with ``delta_G``.
+        This is ``P_obs,eff`` in ``ΔG_sel = -kT·ln(P_obs,eff / P_ref,eff)``.
     expected_share : float
-        Surface-availability-weighted reference fraction.
-        This is P_ref in ΔG_sel = -kT·ln(P_obs / P_ref).
+        Effective reference fraction used with ``contact_share``.
+        This is ``P_ref,eff`` in ``ΔG_sel = -kT·ln(P_obs,eff / P_ref,eff)``.
     enrichment_ratio : float
-        contact_share / expected_share (= enrichment + 1).
-        Stored for traceability; ΔG_sel = -kT·ln(enrichment_ratio).
+        Effective enrichment ratio consistent with ``delta_G``.
+        This equals ``contact_share / expected_share`` and is identical to
+        ``effective_enrichment_ratio``.
+    mean_contact_share : float
+        Arithmetic mean of replicate ``contact_share`` values.
+    mean_expected_share : float
+        Arithmetic mean of replicate ``expected_share`` values.
+    mean_enrichment_ratio : float
+        Arithmetic mean of replicate enrichment ratios.
+    effective_enrichment_ratio : float
+        Thermodynamic enrichment implied by ``delta_G``:
+        ``exp(-ΔG_sel / kT)``.
     delta_G : float | None
         ΔG_sel in the configured units. None when contact_share = 0 or
         expected_share = 0 (log undefined or reference missing).
@@ -170,6 +180,22 @@ class FreeEnergyEntry(BaseModel):
     delta_G_per_replicate: list[float] = Field(
         default_factory=list,
         description="Per-replicate ΔG_sel values for statistical testing",
+    )
+    mean_contact_share: float | None = Field(
+        default=None,
+        description="Arithmetic mean of replicate contact_share values",
+    )
+    mean_expected_share: float | None = Field(
+        default=None,
+        description="Arithmetic mean of replicate expected_share values",
+    )
+    mean_enrichment_ratio: float | None = Field(
+        default=None,
+        description="Arithmetic mean of replicate enrichment ratios",
+    )
+    effective_enrichment_ratio: float | None = Field(
+        default=None,
+        description="Thermodynamic enrichment implied by ΔG_sel: exp(-ΔG_sel/kT)",
     )
     units: str = "kT"
     temperature_K: float

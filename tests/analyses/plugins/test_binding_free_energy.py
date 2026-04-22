@@ -286,6 +286,61 @@ class TestAggregateReduction:
         entry = summary.entries[0]
         expected = -math.log((math.exp(0.2) + math.exp(1.2)) / 2.0)
         assert entry.delta_G == pytest.approx(expected)
+        assert entry.mean_contact_share == pytest.approx(0.25)
+        assert entry.mean_expected_share == pytest.approx(0.125)
+        assert entry.mean_enrichment_ratio == pytest.approx(2.0)
+        assert entry.effective_enrichment_ratio == pytest.approx(math.exp(-expected))
+        assert entry.enrichment_ratio == pytest.approx(entry.effective_enrichment_ratio)
+        assert entry.contact_share == pytest.approx(entry.expected_share * entry.enrichment_ratio)
+
+    def test_single_replicate_raw_and_effective_fields_match(self):
+        """Single-replicate aggregate should keep raw/effective fields aligned."""
+        from polyzymd.analyses.base import AggregateContext, Condition
+        from polyzymd.analyses.binding_free_energy import (
+            BFESettings,
+            BindingFreeEnergyAnalysis,
+        )
+
+        analysis = BindingFreeEnergyAnalysis()
+        mock_sim = MagicMock()
+        mock_sim.thermostat.temperature = 300.0
+        cond = Condition(
+            label="single",
+            config_path=Path("/tmp/config.yaml"),
+            replicates=(1,),
+            sim_config=mock_sim,
+        )
+        ctx = AggregateContext(
+            condition=cond,
+            replicates=(1,),
+            output_dir=Path("/tmp/agg"),
+            equilibration="10ns",
+            settings=BFESettings(units="kT"),
+        )
+        results = [
+            {
+                "replicate": 1,
+                "entries": [
+                    {
+                        "polymer_type": "PEG",
+                        "protein_group": "aromatic",
+                        "partition_name": "aa_class",
+                        "contact_share": 0.2,
+                        "expected_share": 0.1,
+                        "enrichment_ratio": 2.0,
+                        "delta_G": -math.log(2.0),
+                        "n_exposed_in_group": 10,
+                    }
+                ],
+            }
+        ]
+
+        summary = analysis.aggregate(ctx, results)
+        entry = summary.entries[0]
+        assert entry.mean_contact_share == pytest.approx(entry.contact_share)
+        assert entry.mean_expected_share == pytest.approx(entry.expected_share)
+        assert entry.mean_enrichment_ratio == pytest.approx(entry.enrichment_ratio)
+        assert entry.effective_enrichment_ratio == pytest.approx(entry.enrichment_ratio)
 
     def test_reduce_delta_g_replicates_returns_none_for_empty_input(self):
         """Boltzmann reducer should return None when input is empty."""
