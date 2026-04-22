@@ -207,6 +207,8 @@ class BindingFreeEnergyAnalysis(Analysis):
         """
         settings: BFESettings = ctx.settings
         temperature_K = self._get_temperature(ctx.condition)
+        reduction_kT = 1.0 if settings.units == "kT" else settings.k_b() * temperature_K
+        reduction_kT = 1.0 if settings.units == "kT" else settings.k_b() * temperature_K
         kT = 1.0 if settings.units == "kT" else settings.k_b() * temperature_K
         cond_single = Condition(
             label=ctx.condition.label,
@@ -246,6 +248,7 @@ class BindingFreeEnergyAnalysis(Analysis):
 
         settings: BFESettings = ctx.settings
         temperature_K = self._get_temperature(ctx.condition)
+        reduction_kT = 1.0 if settings.units == "kT" else settings.k_b() * temperature_K
 
         normalized = [dict(result) for result in results]
         if not normalized:
@@ -278,7 +281,7 @@ class BindingFreeEnergyAnalysis(Analysis):
                 for item in values
                 if item.get("delta_G") is not None and np.isfinite(float(item["delta_G"]))
             ]
-            mean_delta = float(np.mean(delta_values)) if delta_values else None
+            mean_delta = self._reduce_delta_g_replicates(delta_values, kT=reduction_kT)
             sem_delta = (
                 float(
                     np.std(np.asarray(delta_values, dtype=np.float64), ddof=1)
@@ -321,6 +324,41 @@ class BindingFreeEnergyAnalysis(Analysis):
             polymer_types=sorted({entry.polymer_type for entry in entries}),
             protein_groups=sorted({entry.protein_group for entry in entries}),
         )
+
+    @staticmethod
+    def _reduce_delta_g_replicates(values: Sequence[float], *, kT: float) -> float | None:
+        """Reduce replicate ΔG values using Boltzmann averaging.
+
+        Parameters
+        ----------
+        values : Sequence[float]
+            Replicate-level free energies in configured units.
+        kT : float
+            Thermal scaling factor in matching units. Use 1.0 for dimensionless
+            ``kT`` units.
+
+        Returns
+        -------
+        float | None
+            Reduced free energy as ``-kT * ln(mean(exp(-ΔG_i / kT)))``.
+            Returns ``None`` when no finite values are available.
+        """
+        import numpy as np
+
+        if not values:
+            return None
+
+        if kT <= 0.0:
+            raise ValueError(f"kT must be > 0 for Boltzmann reduction, got {kT}")
+
+        finite = np.asarray([value for value in values if np.isfinite(value)], dtype=np.float64)
+        if finite.size == 0:
+            return None
+
+        shifted = finite / kT
+        max_neg_shifted = float(np.max(-shifted))
+        mean_exp = float(np.mean(np.exp(-shifted - max_neg_shifted)))
+        return float(-kT * (math.log(mean_exp) + max_neg_shifted))
 
     # === Compare (full override) ===
 

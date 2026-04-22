@@ -218,6 +218,82 @@ class TestNoOp:
         summary = analysis.aggregate(ctx, [])
         assert summary.label == "test"
 
+
+class TestAggregateReduction:
+    """Tests for replicate reduction semantics in aggregate()."""
+
+    def test_reduces_delta_g_with_boltzmann_average_in_kt_units(self):
+        """aggregate should use Boltzmann reduction for condition-level ΔG."""
+        from polyzymd.analyses.base import AggregateContext, Condition
+        from polyzymd.analyses.binding_free_energy import (
+            BFESettings,
+            BindingFreeEnergyAnalysis,
+        )
+
+        analysis = BindingFreeEnergyAnalysis()
+        mock_sim = MagicMock()
+        mock_sim.thermostat.temperature = 300.0
+        cond = Condition(
+            label="test",
+            config_path=Path("/tmp/config.yaml"),
+            replicates=(1, 2),
+            sim_config=mock_sim,
+        )
+        ctx = AggregateContext(
+            condition=cond,
+            replicates=(1, 2),
+            output_dir=Path("/tmp/agg"),
+            equilibration="10ns",
+            settings=BFESettings(units="kT"),
+        )
+
+        results = [
+            {
+                "replicate": 1,
+                "entries": [
+                    {
+                        "polymer_type": "PEG",
+                        "protein_group": "aromatic",
+                        "partition_name": "aa_class",
+                        "contact_share": 0.2,
+                        "expected_share": 0.1,
+                        "enrichment_ratio": 2.0,
+                        "delta_G": -0.2,
+                        "n_exposed_in_group": 10,
+                    }
+                ],
+            },
+            {
+                "replicate": 2,
+                "entries": [
+                    {
+                        "polymer_type": "PEG",
+                        "protein_group": "aromatic",
+                        "partition_name": "aa_class",
+                        "contact_share": 0.3,
+                        "expected_share": 0.15,
+                        "enrichment_ratio": 2.0,
+                        "delta_G": -1.2,
+                        "n_exposed_in_group": 12,
+                    }
+                ],
+            },
+        ]
+
+        summary = analysis.aggregate(ctx, results)
+        assert len(summary.entries) == 1
+
+        entry = summary.entries[0]
+        expected = -math.log((math.exp(0.2) + math.exp(1.2)) / 2.0)
+        assert entry.delta_G == pytest.approx(expected)
+
+    def test_reduce_delta_g_replicates_returns_none_for_empty_input(self):
+        """Boltzmann reducer should return None when input is empty."""
+        from polyzymd.analyses.binding_free_energy import BindingFreeEnergyAnalysis
+
+        reduced = BindingFreeEnergyAnalysis._reduce_delta_g_replicates([], kT=1.0)
+        assert reduced is None
+
     def test_compare_is_overridden(self):
         """BindingFreeEnergyAnalysis must override Analysis.compare.
 
