@@ -751,7 +751,7 @@ class TestLifecycle:
             return []
 
         monkeypatch.setattr(
-            "polyzymd.analyses.polymer_bridging.pairwise_comparisons",
+            "polyzymd.analyses.polymer_bridging._safe_pairwise_comparisons",
             _fake_pairwise,
         )
 

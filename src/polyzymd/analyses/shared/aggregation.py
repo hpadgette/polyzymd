@@ -1,49 +1,21 @@
 """Shared aggregation utilities for multi-replicate analysis.
 
-This module extracts common patterns used by DistanceCalculator and
-CatalyticTriadAnalyzer for resilient replicate collection and per-pair
-statistical aggregation.
+This module provides per-pair statistical aggregation helpers used by
+distance-oriented plugins.
 
 Functions
 ---------
-collect_replicate_results
-    Run analysis across replicates with error handling.
 aggregate_distance_pair_stats
     Aggregate per-pair statistics across replicate results.
 """
 
 from __future__ import annotations
 
-import json
-import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Callable, Sequence, TypeVar
+from typing import Any
 
 from polyzymd.analyses.shared.statistics import StatResult, compute_sem
-
-LOGGER = logging.getLogger(__name__)
-
-T = TypeVar("T")
-
-
-@dataclass
-class ReplicateCollection:
-    """Result of collecting replicate analysis results.
-
-    Attributes
-    ----------
-    results : list
-        Successfully computed results.
-    successful_replicates : list[int]
-        Replicate numbers that succeeded.
-    failed_replicates : list[int]
-        Replicate numbers that failed.
-    """
-
-    results: list[Any]
-    successful_replicates: list[int]
-    failed_replicates: list[int]
 
 
 @dataclass
@@ -81,83 +53,6 @@ class PairAggregatedStats:
     per_rep_medians: list[float]
     per_rep_fractions: list[float]
     per_rep_kde_peaks: list[float]
-
-
-def collect_replicate_results(
-    compute_fn: Callable[..., T],
-    replicates: Sequence[int],
-    min_replicates: int = 2,
-    output_dir_base: Path | None = None,
-    **compute_kwargs: Any,
-) -> ReplicateCollection:
-    """Run analysis across replicates with resilient error handling.
-
-    Iterates over replicate numbers, calling ``compute_fn(replicate=rep, **compute_kwargs)``
-    for each. Failed replicates are skipped with a warning. Raises if fewer than
-    ``min_replicates`` succeed.
-
-    Parameters
-    ----------
-    compute_fn : callable
-        Function to call for each replicate. Must accept ``replicate`` as
-        a keyword argument.
-    replicates : sequence of int
-        Replicate numbers to process.
-    min_replicates : int, optional
-        Minimum number of successful replicates required. Default 2.
-    output_dir_base : Path, optional
-        Base directory for per-replicate output. When provided, each
-        replicate call receives ``output_dir=output_dir_base / f"run_{rep}"``.
-        When ``None`` (default), no ``output_dir`` kwarg is added and the
-        compute function uses its own default.
-    **compute_kwargs
-        Additional keyword arguments passed to ``compute_fn``.
-
-    Returns
-    -------
-    ReplicateCollection
-        Container with results, successful replicate numbers, and failed
-        replicate numbers.
-
-    Raises
-    ------
-    ValueError
-        If fewer than ``min_replicates`` succeed.
-    """
-    requested = list(replicates)
-    results: list[Any] = []
-    successful: list[int] = []
-    failed: list[int] = []
-
-    for rep in requested:
-        try:
-            call_kwargs = dict(compute_kwargs)
-            if output_dir_base is not None:
-                call_kwargs["output_dir"] = output_dir_base / f"run_{rep}"
-            result = compute_fn(replicate=rep, **call_kwargs)
-            results.append(result)
-            successful.append(rep)
-        except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError) as e:
-            LOGGER.warning(f"Skipping replicate {rep}: analysis failed with recoverable error: {e}")
-            failed.append(rep)
-
-    if len(results) < min_replicates:
-        raise ValueError(
-            f"Aggregation requires at least {min_replicates} successful replicates, "
-            f"but only {len(results)} succeeded. Failed replicates: {failed}"
-        )
-
-    if failed:
-        LOGGER.warning(
-            f"Aggregating {len(successful)} of {len(requested)} "
-            f"requested replicates. Skipped: {failed}"
-        )
-
-    return ReplicateCollection(
-        results=results,
-        successful_replicates=successful,
-        failed_replicates=failed,
-    )
 
 
 def aggregate_distance_pair_stats(

@@ -870,12 +870,9 @@ class ExposureAnalysis(Analysis):
         bool
             True if polymer is configured and enabled.
         """
-        sim_config = cond.sim_config
-        if sim_config.polymers is None:
-            return False
-        if hasattr(sim_config.polymers, "enabled") and not sim_config.polymers.enabled:
-            return False
-        return True
+        from polyzymd.analyses.shared.polymer_presence import has_polymer_configured
+
+        return has_polymer_configured(cond)
 
     @staticmethod
     def _compare_pair(

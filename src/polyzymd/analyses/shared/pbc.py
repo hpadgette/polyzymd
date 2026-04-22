@@ -1,8 +1,8 @@
 """Periodic boundary condition (PBC) utilities for distance calculations.
 
-This module provides PBC-aware distance functions using the minimum image
-convention. All analysis modules should import distance utilities from here
-to ensure consistent handling across the codebase.
+This module provides a PBC-aware minimum image distance function. All analysis
+modules should import distance utilities from here to ensure consistent
+handling across the codebase.
 
 Supported Box Types
 -------------------
@@ -90,49 +90,3 @@ def minimum_image_distance(
         result = calc_bonds(p1, p2)
 
     return float(result[0])
-
-
-def pairwise_distances_pbc(
-    positions1: NDArray[np.floating],
-    positions2: NDArray[np.floating],
-    box: NDArray[np.floating] | None = None,
-) -> NDArray[np.float64]:
-    """Calculate pairwise distances between two sets of positions.
-
-    Uses the minimum image convention for periodic boundary conditions.
-    Both orthorhombic and triclinic boxes are fully supported.
-
-    Parameters
-    ----------
-    positions1 : NDArray
-        First set of positions, shape (N, 3) in Angstroms.
-    positions2 : NDArray
-        Second set of positions, shape (M, 3) in Angstroms.
-    box : NDArray, optional
-        Box dimensions in MDAnalysis format: [Lx, Ly, Lz, alpha, beta, gamma]
-        or just [Lx, Ly, Lz] (assumes orthorhombic). If None, no PBC
-        correction is applied.
-
-    Returns
-    -------
-    NDArray[np.float64]
-        Distance matrix of shape (N, M) in Angstroms.
-    """
-    from MDAnalysis.lib.distances import distance_array
-
-    p1 = np.asarray(positions1, dtype=np.float32)
-    p2 = np.asarray(positions2, dtype=np.float32)
-
-    if box is not None:
-        box_arr = np.asarray(box, dtype=np.float32)
-        # Expand 3-element box to 6-element (assume orthorhombic)
-        if len(box_arr) == 3:
-            box_arr = np.array(
-                [box_arr[0], box_arr[1], box_arr[2], 90.0, 90.0, 90.0],
-                dtype=np.float32,
-            )
-        result = distance_array(p1, p2, box=box_arr)
-    else:
-        result = distance_array(p1, p2)
-
-    return result.astype(np.float64)

@@ -52,6 +52,7 @@ from polyzymd.analyses.distances._plotters import (
 )
 from polyzymd.analyses.distances._results import DistanceAggregatedResult, DistanceResult
 from polyzymd.analyses.shared.config_hash import settings_fingerprint
+from polyzymd.analyses.shared.entity_comparison import build_entity_comparison_bundle
 
 if TYPE_CHECKING:
     from MDAnalysis.core.universe import Universe
@@ -1000,11 +1001,7 @@ class DistancesAnalysis(Analysis):
             source_result_files=[],  # Not tracked in plugin mode
         )
 
-        target_path = ctx.result_path
-        if target_path is None:
-            settings_tag = self._make_settings_cache_tag(ctx.settings)
-            filename = self._make_aggregated_filename(ctx.replicates, first, settings_tag)
-            target_path = ctx.output_dir / filename
+        target_path = ctx.result_path or self.aggregate_result_path(ctx.output_dir)
         self.save_result(agg_result, target_path)
         logger.info(f"Saved aggregated distances to {target_path}")
 
@@ -1040,12 +1037,7 @@ class DistancesAnalysis(Analysis):
             DistancePairSummary,
             DistancePairwiseComparison,
         )
-        from polyzymd.analyses.shared.inferential_statistics import (
-            cohens_d,
-            independent_ttest,
-            one_way_anova,
-            percent_change,
-        )
+        from polyzymd.analyses.shared.inferential_statistics import one_way_anova
 
         settings = ctx.settings
         pair_labels = settings.get_pair_labels()
@@ -1107,20 +1099,52 @@ class DistancesAnalysis(Analysis):
         effective_control = ctx.effective_control
 
         # Per-pair rankings
-        ranking_by_pair: dict[str, list[str]] = {}
         fraction_ranking_by_pair: dict[str, list[str]] = {}
+        summaries_by_label = {summary.label: summary for summary in summaries}
+        bundle = build_entity_comparison_bundle(
+            summaries_by_label=summaries_by_label,
+            configured_entities=pair_labels,
+            get_entity=lambda summary, label: summary.get_pair(label),
+            rank_value=lambda pair_summary: pair_summary.mean_distance,
+            rank_reverse=False,
+            pairwise_factory=lambda pair_label, condition_a, condition_b, pair_a, pair_b: self._compare_pair(
+                pair_label,
+                condition_a,
+                condition_b,
+                pair_a,
+                pair_b,
+            ),
+            anova_group_values=lambda pair_summary: pair_summary.per_replicate_means,
+            anova_factory=lambda pair_label, f_stat, p_value, significant: DistancePairANOVA(
+                pair_label=pair_label,
+                distance_f_statistic=f_stat,
+                distance_p_value=p_value,
+                distance_significant=significant,
+            ),
+            anova_not_testable_factory=lambda pair_label: DistancePairANOVA(
+                pair_label=pair_label,
+                distance_f_statistic=0.0,
+                distance_p_value=1.0,
+                distance_significant=False,
+            ),
+            control_label=effective_control,
+            control_missing_policy="all_pairs",
+            entity_noun="Pair",
+            logger=logger,
+        )
+        ranking_by_pair = bundle.ranking_by_entity
+        comparisons: list[DistancePairwiseComparison] = bundle.pairwise_results
+        anova_by_pair = bundle.anova_results
 
         for pair_label in pair_labels:
             pair_data = []
             for summary in summaries:
-                pair_summary = summary.get_pair(pair_label)
+                try:
+                    pair_summary = summary.get_pair(pair_label)
+                except KeyError:
+                    continue
                 pair_data.append((summary.label, pair_summary))
 
-            # Rank by mean distance (ascending — lower is better)
-            sorted_by_distance = sorted(pair_data, key=lambda x: x[1].mean_distance)
-            ranking_by_pair[pair_label] = [label for label, _ in sorted_by_distance]
-
-            # Rank by fraction below threshold (descending — higher is better)
             with_fraction = [
                 (label, ps) for label, ps in pair_data if ps.fraction_below_threshold is not None
             ]
@@ -1132,75 +1156,22 @@ class DistancesAnalysis(Analysis):
                 )
                 fraction_ranking_by_pair[pair_label] = [label for label, _ in sorted_by_fraction]
 
-        # Pairwise comparisons (per-pair)
-        comparisons: list[DistancePairwiseComparison] = []
-
-        if len(summaries) >= 2:
-            for pair_label in pair_labels:
-                if effective_control:
-                    control = next(s for s in summaries if s.label == effective_control)
-                    control_pair = control.get_pair(pair_label)
-                    for summary in summaries:
-                        if summary.label == effective_control:
-                            continue
-                        treatment_pair = summary.get_pair(pair_label)
-                        comp = self._compare_pair(
-                            pair_label,
-                            control.label,
-                            summary.label,
-                            control_pair,
-                            treatment_pair,
-                        )
-                        comparisons.append(comp)
-                else:
-                    for i, summary_a in enumerate(summaries):
-                        pair_a = summary_a.get_pair(pair_label)
-                        for summary_b in summaries[i + 1 :]:
-                            pair_b = summary_b.get_pair(pair_label)
-                            comp = self._compare_pair(
-                                pair_label,
-                                summary_a.label,
-                                summary_b.label,
-                                pair_a,
-                                pair_b,
-                            )
-                            comparisons.append(comp)
-
-        # ANOVA (if 3+ conditions) — per-pair
-        anova_by_pair: list[DistancePairANOVA] | None = None
-        if len(summaries) >= 3:
-            anova_by_pair = []
-            for pair_label in pair_labels:
-                distance_groups = []
+        if anova_by_pair is not None:
+            for pair_anova in anova_by_pair:
+                pair_label = pair_anova.pair_label
                 fraction_groups = []
                 for summary in summaries:
-                    pair_data = summary.get_pair(pair_label)
-                    distance_groups.append(pair_data.per_replicate_means)
+                    try:
+                        pair_data = summary.get_pair(pair_label)
+                    except KeyError:
+                        continue
                     if pair_data.per_replicate_fractions:
                         fraction_groups.append(pair_data.per_replicate_fractions)
-
-                anova_dist = one_way_anova(*distance_groups)
-
-                fraction_f = None
-                fraction_p = None
-                fraction_sig = None
                 if len(fraction_groups) == len(summaries):
                     anova_frac = one_way_anova(*fraction_groups)
-                    fraction_f = anova_frac.f_statistic
-                    fraction_p = anova_frac.p_value
-                    fraction_sig = anova_frac.significant
-
-                anova_by_pair.append(
-                    DistancePairANOVA(
-                        pair_label=pair_label,
-                        distance_f_statistic=anova_dist.f_statistic,
-                        distance_p_value=anova_dist.p_value,
-                        distance_significant=anova_dist.significant,
-                        fraction_f_statistic=fraction_f,
-                        fraction_p_value=fraction_p,
-                        fraction_significant=fraction_sig,
-                    )
-                )
+                    pair_anova.fraction_f_statistic = anova_frac.f_statistic
+                    pair_anova.fraction_p_value = anova_frac.p_value
+                    pair_anova.fraction_significant = anova_frac.significant
 
         # Build result
         result = DistanceComparisonResult(

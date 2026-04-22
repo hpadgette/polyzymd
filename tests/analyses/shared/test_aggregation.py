@@ -2,54 +2,87 @@
 
 from __future__ import annotations
 
-import json
+from types import SimpleNamespace
 
 import pytest
 
-from polyzymd.analyses.shared.aggregation import collect_replicate_results
+from polyzymd.analyses.shared.aggregation import aggregate_distance_pair_stats
 
 
-def test_collect_replicate_results_warns_and_skips_recoverable_errors(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Recoverable errors should be warned and skipped during aggregation."""
+def test_aggregate_distance_pair_stats_with_fraction_and_kde() -> None:
+    """Aggregate per-pair stats should include optional fraction and KDE fields."""
+    individual_results = [
+        SimpleNamespace(
+            pair_results=[
+                SimpleNamespace(
+                    mean_distance=5.0,
+                    std_distance=0.5,
+                    median_distance=4.8,
+                    fraction_below_threshold=0.2,
+                    kde_peak=4.7,
+                )
+            ]
+        ),
+        SimpleNamespace(
+            pair_results=[
+                SimpleNamespace(
+                    mean_distance=6.0,
+                    std_distance=0.6,
+                    median_distance=5.8,
+                    fraction_below_threshold=0.4,
+                    kde_peak=5.7,
+                )
+            ]
+        ),
+    ]
 
-    def _compute(*, replicate: int):
-        if replicate == 2:
-            raise FileNotFoundError("missing trajectory")
-        if replicate == 3:
-            raise json.JSONDecodeError("bad json", "{", 0)
-        if replicate == 4:
-            raise KeyError("missing key")
-        if replicate == 5:
-            raise ValueError("malformed payload")
-        return f"ok-{replicate}"
+    aggregated = aggregate_distance_pair_stats(individual_results, pair_idx=0)
 
-    with caplog.at_level("WARNING"):
-        collection = collect_replicate_results(
-            _compute,
-            replicates=[1, 2, 3, 4, 5, 6],
-            min_replicates=2,
-        )
-
-    assert collection.results == ["ok-1", "ok-6"]
-    assert collection.successful_replicates == [1, 6]
-    assert collection.failed_replicates == [2, 3, 4, 5]
-    assert "recoverable error" in caplog.text
-    assert "Aggregating 2 of 6 requested replicates" in caplog.text
+    assert aggregated.mean_stats.mean == pytest.approx(5.5)
+    assert aggregated.median_stats.mean == pytest.approx(5.3)
+    assert aggregated.fraction_stats is not None
+    assert aggregated.fraction_stats.mean == pytest.approx(0.3)
+    assert aggregated.kde_peak_stats is not None
+    assert aggregated.kde_peak_stats.mean == pytest.approx(5.2)
+    assert aggregated.per_rep_means == [5.0, 6.0]
+    assert aggregated.per_rep_stds == [0.5, 0.6]
+    assert aggregated.per_rep_medians == [4.8, 5.8]
+    assert aggregated.per_rep_fractions == [0.2, 0.4]
+    assert aggregated.per_rep_kde_peaks == [4.7, 5.7]
 
 
-def test_collect_replicate_results_propagates_unexpected_errors() -> None:
-    """Unexpected runtime errors should not be silently downgraded to warnings."""
+def test_aggregate_distance_pair_stats_without_fraction_or_kde() -> None:
+    """Aggregate per-pair stats should set optional outputs to None when absent."""
+    individual_results = [
+        SimpleNamespace(
+            pair_results=[
+                SimpleNamespace(
+                    mean_distance=5.0,
+                    std_distance=0.5,
+                    median_distance=4.8,
+                    fraction_below_threshold=None,
+                    kde_peak=None,
+                )
+            ]
+        ),
+        SimpleNamespace(
+            pair_results=[
+                SimpleNamespace(
+                    mean_distance=6.0,
+                    std_distance=0.6,
+                    median_distance=5.8,
+                    fraction_below_threshold=None,
+                    kde_peak=None,
+                )
+            ]
+        ),
+    ]
 
-    def _compute(*, replicate: int):
-        if replicate == 2:
-            raise TypeError("unexpected type error")
-        return f"ok-{replicate}"
+    aggregated = aggregate_distance_pair_stats(individual_results, pair_idx=0)
 
-    with pytest.raises(TypeError, match="unexpected type error"):
-        collect_replicate_results(
-            _compute,
-            replicates=[1, 2, 3],
-            min_replicates=2,
-        )
+    assert aggregated.mean_stats.mean == pytest.approx(5.5)
+    assert aggregated.median_stats.mean == pytest.approx(5.3)
+    assert aggregated.fraction_stats is None
+    assert aggregated.kde_peak_stats is None
+    assert aggregated.per_rep_fractions == []
+    assert aggregated.per_rep_kde_peaks == []

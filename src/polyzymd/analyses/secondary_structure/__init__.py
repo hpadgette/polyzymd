@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, ClassVar, Sequence
+from typing import Any, ClassVar
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -380,10 +380,7 @@ class SecondaryStructureAnalysis(Analysis):
             per_replicate_coil=per_rep_coil,
         )
 
-        target_path = ctx.result_path
-        if target_path is None:
-            filename = self._make_aggregated_filename(ctx.replicates, first)
-            target_path = ctx.output_dir / filename
+        target_path = ctx.result_path or self.aggregate_result_path(ctx.output_dir)
         self.save_result(agg_result, target_path)
         logger.info(f"Saved aggregated SS result to {target_path}")
 
@@ -493,16 +490,6 @@ class SecondaryStructureAnalysis(Analysis):
         plots.extend(result)
 
         return plots
-
-    @staticmethod
-    def _make_aggregated_filename(
-        replicates: tuple[int, ...] | Sequence[int],
-        first_result: Any,
-    ) -> str:
-        """Backward-compatible filename helper retained for tests."""
-        eq_str = f"eq{first_result.equilibration_time:g}{first_result.equilibration_unit}"
-        rep_str = Analysis._format_replicate_range(replicates)
-        return f"secondary_structure_{rep_str}_{eq_str}.json"
 
 
 # ---------------------------------------------------------------------------

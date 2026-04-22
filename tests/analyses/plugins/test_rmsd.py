@@ -1122,3 +1122,63 @@ def test_compare_missing_run_logs_warning_and_skips(
     assert comparison is not None
     assert len(comparison.pairwise_comparisons) == 1
     assert "missing for condition 'Treated'" in caplog.text
+
+
+def test_compare_excludes_configured_run_absent_in_all_conditions(tmp_path: Path) -> None:
+    """compare metadata should only list runs with at least one condition payload."""
+    analysis = RMSDAnalysis()
+    settings = RMSDSettings(
+        runs=[
+            RMSDRunSettings(label="protein_backbone"),
+            RMSDRunSettings(label="ghost_run", selection="chainid Z"),
+        ]
+    )
+    control = make_condition(label="Control")
+    treated = make_condition(label="Treated")
+
+    control_agg = RMSDAggregatedResult(
+        config_hash="hash123",
+        polyzymd_version="1.2.1",
+        replicate=None,
+        equilibration_time=10.0,
+        equilibration_unit="ns",
+        selection_string="protein and name CA",
+        replicates=[1, 2, 3],
+        n_replicates=3,
+        run_results=[
+            _make_aggregated_run("protein_backbone", "protein and name CA", [1.2, 1.25, 1.15]),
+        ],
+        source_result_files=[],
+    )
+    treated_agg = RMSDAggregatedResult(
+        config_hash="hash123",
+        polyzymd_version="1.2.1",
+        replicate=None,
+        equilibration_time=10.0,
+        equilibration_unit="ns",
+        selection_string="protein and name CA",
+        replicates=[1, 2, 3],
+        n_replicates=3,
+        run_results=[
+            _make_aggregated_run("protein_backbone", "protein and name CA", [1.0, 1.05, 0.95]),
+        ],
+        source_result_files=[],
+    )
+
+    ctx = make_comparison_context(
+        name="rmsd_compare",
+        conditions=[control, treated],
+        analysis_dirs={"Control": tmp_path / "control", "Treated": tmp_path / "treated"},
+        results_dir=tmp_path / "comparison",
+        settings=settings,
+        control_label="Control",
+        equilibration="10ns",
+        recompute=False,
+        aggregated_results={"Control": control_agg, "Treated": treated_agg},
+    )
+
+    comparison = analysis.compare(ctx)
+
+    assert comparison is not None
+    assert comparison.run_labels == ["protein_backbone"]
+    assert comparison.n_runs == 1

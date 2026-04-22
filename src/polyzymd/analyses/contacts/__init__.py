@@ -1080,49 +1080,17 @@ class ContactsAnalysis(Analysis):
         bool
             True if polymer atoms detected.
         """
-        # Check 1: Cached results
-        for rep in cond.replicates:
-            # Check multiple standard locations
-            run_dir = cond.sim_config.get_working_directory(rep)
-            projects_dir = cond.sim_config.output.projects_directory
+        from polyzymd.analyses.shared.polymer_presence import has_polymer_atoms
 
-            contacts_dir = projects_dir / "analysis" / "contacts"
-            if contacts_dir.is_dir():
-                # Match both old (contacts_rep{N}.json) and new
-                # (contacts_eq*_cut*_rep{N}.json) filename schemes.
-                for rp in contacts_dir.glob(f"contacts*rep{rep}.json"):
-                    logger.debug(f"  {cond.label} rep {rep}: found cached result at {rp}")
-                    return True
-
-        # Check 2: Topology inspection
-        for rep in cond.replicates:
-            run_dir = cond.sim_config.get_working_directory(rep)
-
-            # Use TrajectoryLoader's robust topology search rather than
-            # hardcoding "solvated_system.pdb".
-            try:
-                from polyzymd.analyses.shared.loader import TrajectoryLoader
-
-                loader = TrajectoryLoader(cond.sim_config)
-                topo_path = loader.find_topology(run_dir)
-            except (FileNotFoundError, ImportError):
-                continue
-
-            try:
-                import MDAnalysis as mda
-
-                universe = mda.Universe(str(topo_path))
-                polymer_atoms = universe.select_atoms(settings.polymer_selection)
-                if len(polymer_atoms) > 0:
-                    logger.debug(f"  {cond.label} rep {rep}: {len(polymer_atoms)} polymer atoms")
-                    return True
-                else:
-                    logger.debug(f"  {cond.label} rep {rep}: 0 polymer atoms")
-            except (AttributeError, ValueError, KeyError, OSError) as e:
-                logger.warning(f"  Error checking {cond.label} rep {rep}: {e}")
-                continue
-
-        return False
+        return has_polymer_atoms(
+            cond,
+            polymer_selection=settings.polymer_selection,
+            cached_result_globs=(
+                "analysis/contacts:contacts*rep{replicate}.json",
+                "analysis/contacts/run_{replicate}:contacts*rep{replicate}.json",
+            ),
+            raise_on_runtime_error=True,
+        )
 
     # === Private helpers: per-replicate metric computation ===
 

@@ -2,8 +2,7 @@
 
 Tests the SecondaryStructureAnalysis class: discovery, aliases, settings,
 compute_replicate, aggregate, extract_metrics, AggregatedResultClass,
-_make_aggregated_filename, plot delegation, and the full lifecycle via
-the orchestrator.
+plot delegation, and the full lifecycle via the orchestrator.
 
 Heavy dependencies (mdtraj, trajectories) are mocked.
 """
@@ -436,7 +435,7 @@ class TestAggregate:
         # Check that a JSON file was saved
         json_files = list((tmp_path / "aggregated").glob("*.json"))
         assert len(json_files) == 1
-        assert "secondary_structure" in json_files[0].name
+        assert json_files[0].name == "result.json"
 
     def test_aggregate_two_replicates(self, ss_analysis, default_settings, condition, tmp_path):
         """aggregate() should work with the minimum of 2 replicates."""
@@ -547,42 +546,6 @@ class TestDeserializeResult:
 
             mock_load.assert_called_once_with(fake_path)
             assert result is mock_loaded
-
-
-# ============================================================================
-# _make_aggregated_filename tests
-# ============================================================================
-
-
-class TestMakeAggregatedFilename:
-    """Test filename generation for aggregated results."""
-
-    def test_consecutive_replicates(self, ss_analysis):
-        """Consecutive replicates should use range format."""
-        first = MagicMock()
-        first.equilibration_time = 200.0
-        first.equilibration_unit = "ns"
-
-        name = ss_analysis._make_aggregated_filename((1, 2, 3, 4, 5), first)
-        assert name == "secondary_structure_reps1-5_eq200ns.json"
-
-    def test_nonconsecutive_replicates(self, ss_analysis):
-        """Non-consecutive replicates should list individually."""
-        first = MagicMock()
-        first.equilibration_time = 100.0
-        first.equilibration_unit = "ns"
-
-        name = ss_analysis._make_aggregated_filename((1, 3, 5), first)
-        assert name == "secondary_structure_reps1_3_5_eq100ns.json"
-
-    def test_ps_equilibration(self, ss_analysis):
-        """Equilibration in ps should be formatted correctly."""
-        first = MagicMock()
-        first.equilibration_time = 5000.0
-        first.equilibration_unit = "ps"
-
-        name = ss_analysis._make_aggregated_filename((1, 2), first)
-        assert name == "secondary_structure_reps1-2_eq5000ps.json"
 
 
 # ============================================================================

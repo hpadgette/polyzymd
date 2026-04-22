@@ -23,10 +23,9 @@ from polyzymd.analyses.base import (
 from polyzymd.analyses.sasa._plot_settings import SASAPlotSettings
 from polyzymd.analyses.sasa._results import SASAAggregatedResult, SASAResult
 from polyzymd.analyses.shared.config_hash import compute_config_hash
+from polyzymd.analyses.shared.entity_comparison import build_entity_comparison_bundle
 from polyzymd.analyses.shared.multi_run_comparison import (
     apply_fdr_correction,
-    build_condition_pairs,
-    filter_summaries_with_run,
 )
 from polyzymd.analyses.shared.sasa import compute_sasa, save_sasa_artifacts
 from polyzymd.analyses.shared.statistics import compute_sem
@@ -506,13 +505,11 @@ class SASAAnalysis(Analysis):
             SASAComparisonResult,
             SASAConditionSummary,
             SASARunANOVA,
-            SASARunPairwiseComparison,
             SASARunSummary,
         )
         from polyzymd.analyses.shared.inferential_statistics import (
             cohens_d,
             independent_ttest,
-            one_way_anova,
             percent_change,
         )
 
@@ -557,97 +554,60 @@ class SASAAnalysis(Analysis):
 
         summaries_by_label = {summary.label: summary for summary in summaries}
 
-        run_labels: list[str] = []
-        ranking_by_run: dict[str, list[str]] = {}
-        pairwise: list[SASARunPairwiseComparison] = []
-        anova_by_run: list[SASARunANOVA] | None = []
-        effective_control = ctx.effective_control
+        def _get_comparable_run(summary: SASAConditionSummary, run_label: str) -> SASARunSummary:
+            run_summary = summary.get_run(run_label)
+            finite_values = [
+                value for value in run_summary.per_replicate_means if self._is_finite(value)
+            ]
+            if len(finite_values) < 2 or not self._is_finite(run_summary.mean_sasa):
+                raise KeyError(run_label)
+            return run_summary
 
-        for run_label in run_labels_configured:
-            available = filter_summaries_with_run(
-                summaries_by_label,
-                run_label,
-                lambda summary, label: summary.get_run(label),
-                logger=LOGGER,
-            )
-            if not available:
-                continue
+        bundle = build_entity_comparison_bundle(
+            summaries_by_label=summaries_by_label,
+            configured_entities=run_labels_configured,
+            get_entity=_get_comparable_run,
+            rank_value=lambda run_summary: run_summary.mean_sasa,
+            rank_reverse=False,
+            pairwise_factory=lambda run_label, condition_a, condition_b, run_a, run_b: self._compare_run(
+                run_label=run_label,
+                condition_a=condition_a,
+                condition_b=condition_b,
+                run_a=run_a,
+                run_b=run_b,
+                independent_ttest=independent_ttest,
+                cohens_d=cohens_d,
+                percent_change=percent_change,
+            ),
+            anova_group_values=lambda run_summary: [
+                value for value in run_summary.per_replicate_means if self._is_finite(value)
+            ],
+            anova_factory=lambda run_label, f_stat, p_value, significant: SASARunANOVA(
+                run_label=run_label,
+                f_statistic=f_stat,
+                p_value=p_value,
+                significant=significant,
+            ),
+            anova_not_testable_factory=lambda run_label: SASARunANOVA(
+                run_label=run_label,
+                significant=False,
+                testable=False,
+                note="Insufficient replicates (n < 2) for inferential statistics",
+            ),
+            control_label=ctx.effective_control,
+            control_missing_policy="all_pairs",
+            entity_noun="Run",
+            logger=LOGGER,
+        )
 
-            comparable = []
-            for summary in available.values():
-                run_summary = summary.get_run(run_label)
-                finite_values = [
-                    value for value in run_summary.per_replicate_means if self._is_finite(value)
-                ]
-                if len(finite_values) >= 2 and self._is_finite(run_summary.mean_sasa):
-                    comparable.append(summary)
-
-            if not comparable:
-                LOGGER.warning(
-                    "Run '%s' has no finite replicate data across conditions; skipping",
-                    run_label,
-                )
-                continue
-
-            run_labels.append(run_label)
-            ranked = sorted(
-                comparable,
-                key=lambda summary: (
-                    not self._is_finite(summary.get_run(run_label).mean_sasa),
-                    summary.get_run(run_label).mean_sasa,
-                ),
-            )
-            ranking_by_run[run_label] = [summary.label for summary in ranked]
-
-            if len(comparable) >= 2:
-                comparable_by_label = {summary.label: summary for summary in comparable}
-                condition_pairs = build_condition_pairs(
-                    list(comparable_by_label.keys()),
-                    effective_control,
-                    on_control_missing="all_pairs",
-                    logger=LOGGER,
-                )
-                for condition_a, condition_b in condition_pairs:
-                    candidate = self._compare_run(
-                        run_label=run_label,
-                        condition_a=condition_a,
-                        condition_b=condition_b,
-                        run_a=comparable_by_label[condition_a].get_run(run_label),
-                        run_b=comparable_by_label[condition_b].get_run(run_label),
-                        independent_ttest=independent_ttest,
-                        cohens_d=cohens_d,
-                        percent_change=percent_change,
-                    )
-                    if candidate is not None:
-                        pairwise.append(candidate)
-
-            if len(comparable) >= 3:
-                groups = []
-                for summary in comparable:
-                    values = [
-                        v
-                        for v in summary.get_run(run_label).per_replicate_means
-                        if self._is_finite(v)
-                    ]
-                    if values:
-                        groups.append(values)
-                if len(groups) >= 3:
-                    anova = one_way_anova(*groups)
-                    anova_by_run.append(
-                        SASARunANOVA(
-                            run_label=run_label,
-                            f_statistic=anova.f_statistic,
-                            p_value=anova.p_value,
-                            significant=anova.significant,
-                        )
-                    )
+        run_labels = bundle.active_entities
+        ranking_by_run = bundle.ranking_by_entity
+        pairwise = bundle.pairwise_results
+        anova_by_run = bundle.anova_results
 
         if not run_labels:
             LOGGER.warning("SASA comparison skipped because no runs had comparable data")
             return None
-
-        if not anova_by_run:
-            anova_by_run = None
 
         fdr_alpha = getattr(ctx, "fdr_alpha", 0.05)
         self._apply_fdr_correction(pairwise, anova_by_run, fdr_alpha)
@@ -657,7 +617,7 @@ class SASAAnalysis(Analysis):
             name=ctx.name,
             n_runs=len(run_labels),
             run_labels=run_labels,
-            control_label=effective_control,
+            control_label=ctx.effective_control,
             fdr_alpha=fdr_alpha,
             conditions=summaries,
             pairwise_comparisons=pairwise,

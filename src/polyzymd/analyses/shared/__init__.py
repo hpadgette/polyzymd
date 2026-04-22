@@ -26,7 +26,7 @@ aggregation
 autocorrelation
     ACF, correlation time, statistical inefficiency.
 pbc
-    Minimum image distance, PBC-aware distance matrix.
+    Minimum image distance.
 selections
     Extended selection syntax (midpoint, COM), position retrieval.
 diagnostics
@@ -89,7 +89,6 @@ from polyzymd.analyses.shared.loader import (
 )
 from polyzymd.analyses.shared.pbc import (
     minimum_image_distance,
-    pairwise_distances_pbc,
 )
 from polyzymd.analyses.shared.plotting import (
     annotate_cells,
@@ -144,7 +143,6 @@ __all__ = [
     "check_statistical_reliability",
     # PBC
     "minimum_image_distance",
-    "pairwise_distances_pbc",
     # Constants
     "DEFAULT_CONTACT_CUTOFF",
     "DEFAULT_DISTANCE_THRESHOLD",

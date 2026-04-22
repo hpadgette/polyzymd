@@ -16,7 +16,6 @@ import numpy as np
 from polyzymd.analyses.shared.plotting import (
     apply_axis_style,
     apply_legend,
-    find_json,
     get_colors,
     get_output_path,
     save_figure,
@@ -38,15 +37,9 @@ def _plot_rmsf_comparison(
 ) -> list[Path]:
     """Generate RMSF comparison bar chart.
 
-    Looks for a pre-computed comparison result JSON first. If not found,
-    falls back to loading aggregated RMSF results.
+    Uses aggregated condition results loaded from canonical ``result.json``.
     """
-    comparison_result = _find_rmsf_comparison_result(data, labels)
-
-    if comparison_result is not None:
-        return _plot_rmsf_comparison_from_result(comparison_result, output_dir, plot_settings)
-    else:
-        return _plot_rmsf_comparison_from_aggregated(data, labels, output_dir, plot_settings)
+    return _plot_rmsf_comparison_from_aggregated(data, labels, output_dir, plot_settings)
 
 
 def _plot_rmsf_profile(
@@ -138,109 +131,6 @@ def _plot_rmsf_profile(
     plt.tight_layout()
 
     output_path = get_output_path(output_dir, "rmsf_profile", plot_settings)
-    return [save_figure(fig, output_path, plot_settings)]
-
-
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
-def _find_rmsf_comparison_result(
-    data: dict[str, Any],
-    labels: Sequence[str],
-) -> Any | None:
-    """Try to find a pre-computed RMSF comparison result."""
-    from polyzymd.analyses.rmsf._comparison_results import RMSFComparisonResult
-    from polyzymd.analyses.shared.result_io import find_comparison_result
-
-    def _try_load(path: Path) -> Any | None:
-        try:
-            return RMSFComparisonResult.load(path)
-        except Exception as e:
-            logger.debug(f"Could not load {path}: {e}")
-        return None
-
-    return find_comparison_result(
-        data,
-        labels,
-        glob_patterns=["rmsf_comparison*.json"],
-        loader=_try_load,
-        analysis_type="rmsf",
-        fallback_filenames=["rmsf_comparison.json", "comparison_result.json"],
-        log=logger,
-    )
-
-
-def _plot_rmsf_comparison_from_result(
-    result: Any,
-    output_dir: Path,
-    plot_settings: Any,
-) -> list[Path]:
-    """Generate horizontal bar chart from comparison result."""
-    import matplotlib.pyplot as plt
-
-    t = plot_settings.theme
-
-    # Get conditions sorted by RMSF (lowest first)
-    labels_sorted = (
-        result.ranking if hasattr(result, "ranking") else [c.label for c in result.conditions]
-    )
-
-    means = []
-    sems = []
-    replicate_data: list[list[float]] = []
-
-    for label in labels_sorted:
-        cond = result.get_condition(label)
-        means.append(cond.mean_rmsf)
-        sems.append(cond.sem_rmsf)
-        replicate_data.append(getattr(cond, "replicate_values", None) or [])
-
-    n = len(labels_sorted)
-    means_arr = np.array(means)
-    sems_arr = np.array(sems)
-    positions = np.arange(n)
-    colors = get_colors(n, plot_settings)
-
-    fig, ax = plt.subplots(figsize=plot_settings.rmsf.figsize_comparison)
-
-    bar_height = 0.7
-    ax.barh(
-        positions,
-        means_arr,
-        xerr=sems_arr,
-        color=colors,
-        edgecolor=t.bar_edgecolor,
-        linewidth=t.bar_linewidth,
-        capsize=t.bar_capsize,
-        height=bar_height,
-    )
-
-    # Overlay jittered replicate dots
-    rng = np.random.default_rng(seed=42)
-    for i, rep_vals in enumerate(replicate_data):
-        if rep_vals:
-            rep_arr = np.asarray(rep_vals, dtype=float)
-            jitter = rng.uniform(-bar_height * 0.25, bar_height * 0.25, size=len(rep_arr))
-            ax.scatter(
-                rep_arr,
-                np.full_like(rep_arr, float(positions[i])) + jitter,
-                color=t.dot_color,
-                s=t.dot_size,
-                zorder=5,
-                alpha=t.dot_alpha,
-                edgecolors="none",
-            )
-
-    ax.set_yticks(positions)
-    ax.set_yticklabels(labels_sorted)
-    apply_axis_style(ax, plot_settings, title="RMSF Comparison", xlabel="Mean RMSF (Å)")
-    ax.invert_yaxis()
-
-    plt.tight_layout()
-
-    output_path = get_output_path(output_dir, "rmsf_comparison", plot_settings)
     return [save_figure(fig, output_path, plot_settings)]
 
 
@@ -512,10 +402,7 @@ def _load_rmsf_profile(aggregated_dir: Path) -> dict | None:
 
 
 def _find_rmsf_aggregated_result_file(aggregated_dir: Path) -> Path | None:
-    """Find an aggregated RMSF JSON file with backward-compatible fallbacks.
-
-    Search order keeps legacy behavior while supporting the framework's
-    canonical ``result.json`` filename.
+    """Find the canonical aggregated RMSF result file.
 
     Parameters
     ----------
@@ -527,21 +414,8 @@ def _find_rmsf_aggregated_result_file(aggregated_dir: Path) -> Path | None:
     Path | None
         Located JSON file path, or ``None`` when no candidate exists.
     """
-    result_file = find_json(aggregated_dir, "rmsf_aggregated.json", "rmsf_*.json")
-    if result_file is not None:
-        if result_file.name != "rmsf_aggregated.json":
-            logger.warning(
-                f"Expected rmsf_aggregated.json not found in {aggregated_dir}; "
-                f"falling back to {result_file.name}"
-            )
-        return result_file
-
     canonical_file = aggregated_dir / "result.json"
     if canonical_file.exists():
-        logger.warning(
-            f"Expected rmsf_aggregated.json not found in {aggregated_dir}; "
-            "falling back to canonical result.json"
-        )
         return canonical_file
 
     return None

@@ -16,7 +16,6 @@ import numpy as np
 from polyzymd.analyses.shared.plotting import (
     apply_axis_style,
     apply_legend,
-    find_json,
     get_output_path,
     get_theme,
     grouped_bars,
@@ -127,67 +126,12 @@ def _plot_ss_content_bars(
     output_dir: Path,
     plot_settings: Any,
 ) -> list[Path]:
-    """Generate grouped SS-content bars from comparison or aggregated results."""
+    """Generate grouped SS-content bars from aggregated results."""
     import json as json_mod
 
     import matplotlib.pyplot as plt
 
     t = get_theme(plot_settings)
-    result = _find_ss_comparison_result(data, labels)
-    if result is not None:
-        conditions = result.conditions
-        n = len(conditions)
-
-        cond_labels = [c.label for c in conditions]
-        helix_means = [c.mean_helix for c in conditions]
-        helix_sems = [c.sem_helix for c in conditions]
-        strand_means = [c.mean_strand for c in conditions]
-        strand_sems = [c.sem_strand for c in conditions]
-        coil_means = [c.mean_coil for c in conditions]
-        coil_sems = [c.sem_coil for c in conditions]
-
-        helix_reps = [c.per_replicate_helix for c in conditions]
-        strand_reps = [c.per_replicate_strand for c in conditions]
-        coil_reps = [c.per_replicate_coil for c in conditions]
-
-        x = np.arange(n)
-        series = [
-            ("Helix", helix_means, helix_sems),
-            ("\u03b2-Sheet", strand_means, strand_sems),
-            ("No SS", coil_means, coil_sems),
-        ]
-        ss_bar_colors = ["#E74C3C", "#3498DB", "#95A5A6"]
-        replicate_values = [
-            [helix_reps[i] for i in range(n)],
-            [strand_reps[i] for i in range(n)],
-            [coil_reps[i] for i in range(n)],
-        ]
-
-        fig, ax = plt.subplots(figsize=(max(8, n * 1.6), 5))
-        grouped_bars(
-            ax,
-            x,
-            series,
-            ss_bar_colors,
-            plot_settings,
-            reference_line=None,
-            replicate_values=replicate_values,
-        )
-        ax.set_xticks(x)
-        ax.set_xticklabels(cond_labels, rotation=30, ha="right", fontsize=t.tick_fontsize)
-        apply_legend(ax, plot_settings)
-        ax.set_ylim(bottom=0)
-        apply_axis_style(
-            ax,
-            plot_settings,
-            title="Secondary Structure Content Comparison",
-            xlabel=None,
-            ylabel="Fraction of (residue, frame) entries",
-        )
-        plt.tight_layout()
-
-        output_path = get_output_path(output_dir, "ss_content_bars", plot_settings)
-        return [save_figure(fig, output_path, plot_settings)]
 
     cond_labels: list[str] = []
     helix_means: list[float] = []
@@ -210,10 +154,8 @@ def _plot_ss_content_bars(
             continue
         aggregated_dir = Path(aggregated_dir)
 
-        result_file = find_json(aggregated_dir, "secondary_structure_aggregated.json")
-        if result_file is None:
-            result_file = find_json(aggregated_dir, "secondary_structure.json")
-        if result_file is None:
+        result_file = aggregated_dir / "result.json"
+        if not result_file.exists():
             continue
 
         try:
@@ -284,36 +226,6 @@ def _plot_ss_individual_bars(
     """Generate per-SS-type bar charts."""
     import json as json_mod
 
-    result = _find_ss_comparison_result(data, labels)
-    if result is not None:
-        conditions = result.conditions
-        cond_labels = [c.label for c in conditions]
-        ss_data = {
-            "helix": {
-                "means": [c.mean_helix for c in conditions],
-                "sems": [c.sem_helix for c in conditions],
-                "reps": [c.per_replicate_helix for c in conditions],
-            },
-            "strand": {
-                "means": [c.mean_strand for c in conditions],
-                "sems": [c.sem_strand for c in conditions],
-                "reps": [c.per_replicate_strand for c in conditions],
-            },
-            "coil": {
-                "means": [c.mean_coil for c in conditions],
-                "sems": [c.sem_coil for c in conditions],
-                "reps": [c.per_replicate_coil for c in conditions],
-            },
-        }
-        return _render_ss_individual_plots(
-            cond_labels,
-            len(cond_labels),
-            ss_data,
-            output_dir,
-            plot_settings,
-            has_reps=True,
-        )
-
     cond_labels: list[str] = []
     ss_data: dict[str, dict[str, list[Any]]] = {
         "helix": {"means": [], "sems": [], "reps": []},
@@ -331,10 +243,8 @@ def _plot_ss_individual_bars(
             continue
         aggregated_dir = Path(aggregated_dir)
 
-        result_file = find_json(aggregated_dir, "secondary_structure_aggregated.json")
-        if result_file is None:
-            result_file = find_json(aggregated_dir, "secondary_structure.json")
-        if result_file is None:
+        result_file = aggregated_dir / "result.json"
+        if not result_file.exists():
             continue
 
         try:
@@ -393,10 +303,8 @@ def _plot_ss_persistence_diff_heatmap(
             continue
         aggregated_dir = Path(aggregated_dir)
 
-        result_file = find_json(aggregated_dir, "secondary_structure_aggregated.json")
-        if result_file is None:
-            result_file = find_json(aggregated_dir, "secondary_structure.json")
-        if result_file is None:
+        result_file = aggregated_dir / "result.json"
+        if not result_file.exists():
             continue
 
         try:
@@ -491,31 +399,6 @@ def _plot_ss_persistence_diff_heatmap(
     plt.tight_layout()
     output_path = get_output_path(output_dir, "ss_persistence_diff_heatmap", plot_settings)
     return [save_figure(fig, output_path, plot_settings)]
-
-
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
-def _find_ss_comparison_result(
-    data: dict[str, Any],
-    labels: Sequence[str],
-    log: logging.Logger = logger,
-) -> Any | None:
-    """Try to locate a saved SSComparisonResult JSON."""
-    from polyzymd.analyses.secondary_structure._comparison_results import SSComparisonResult
-    from polyzymd.analyses.shared.result_io import find_comparison_result
-
-    return find_comparison_result(
-        data,
-        labels,
-        glob_patterns=["secondary_structure_comparison*.json"],
-        loader=SSComparisonResult.load,
-        analysis_type="secondary_structure",
-        fallback_filenames=["secondary_structure_comparison.json"],
-        log=log,
-    )
 
 
 def _load_ss_timeline_matrix(cond_data: dict[str, Any]) -> tuple[np.ndarray | None, list[int]]:

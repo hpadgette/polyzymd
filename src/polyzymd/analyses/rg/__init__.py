@@ -25,17 +25,14 @@ from polyzymd.analyses.base import (
 from polyzymd.analyses.rg._plot_settings import RgPlotSettings
 from polyzymd.analyses.rg._results import RgAggregatedResult, RgResult
 from polyzymd.analyses.shared.config_hash import compute_config_hash, settings_fingerprint
+from polyzymd.analyses.shared.entity_comparison import build_entity_comparison_bundle
 from polyzymd.analyses.shared.loader import (
     TrajectoryLoader,
     convert_time,
     parse_time_string,
     time_to_frame,
 )
-from polyzymd.analyses.shared.multi_run_comparison import (
-    apply_fdr_correction,
-    build_condition_pairs,
-    filter_summaries_with_run,
-)
+from polyzymd.analyses.shared.multi_run_comparison import apply_fdr_correction
 from polyzymd.analyses.shared.statistics import compute_sem
 
 if TYPE_CHECKING:
@@ -471,14 +468,7 @@ class RgAnalysis(Analysis):
             source_result_files=[],
         )
 
-        target_path = ctx.result_path
-        if target_path is None:
-            settings_tag = self._make_settings_cache_tag(ctx.settings)
-            target_path = ctx.output_dir / self._make_aggregated_filename(
-                ctx.replicates,
-                first,
-                settings_tag,
-            )
+        target_path = ctx.result_path or self.aggregate_result_path(ctx.output_dir)
         self.save_result(agg_result, target_path)
         logger.info("Saved aggregated Rg result to %s", target_path)
 
@@ -505,7 +495,6 @@ class RgAnalysis(Analysis):
             RgRunPairwiseComparison,
             RgRunSummary,
         )
-        from polyzymd.analyses.shared.inferential_statistics import one_way_anova
 
         configured_run_labels = [run.label for run in ctx.settings.runs]
         summaries: list[RgConditionSummary] = []
@@ -549,85 +538,46 @@ class RgAnalysis(Analysis):
             return None
 
         summaries_by_label = {summary.label: summary for summary in summaries}
+        bundle = build_entity_comparison_bundle(
+            summaries_by_label=summaries_by_label,
+            configured_entities=configured_run_labels,
+            get_entity=lambda summary, label: summary.get_run(label),
+            rank_value=lambda run_summary: run_summary.mean_rg,
+            rank_reverse=False,
+            pairwise_factory=lambda run_label, condition_a, condition_b, run_a, run_b: self._compare_run(
+                run_label=run_label,
+                condition_a=condition_a,
+                condition_b=condition_b,
+                run_a=run_a,
+                run_b=run_b,
+            ),
+            anova_group_values=lambda run_summary: run_summary.per_replicate_means,
+            anova_factory=lambda run_label, f_stat, p_value, significant: RgRunANOVA(
+                run_label=run_label,
+                f_statistic=f_stat,
+                p_value=p_value,
+                significant=significant,
+            ),
+            anova_not_testable_factory=lambda run_label: RgRunANOVA(
+                run_label=run_label,
+                significant=False,
+                testable=False,
+                note="Insufficient replicates (n < 2) for inferential statistics",
+            ),
+            control_label=ctx.effective_control,
+            control_missing_policy="all_pairs",
+            entity_noun="Run",
+            logger=logger,
+        )
 
-        effective_control = ctx.effective_control
-
-        run_labels: list[str] = []
-        ranking_by_run: dict[str, list[str]] = {}
-        pairwise_comparisons: list[RgRunPairwiseComparison] = []
-        anova_by_run: list[RgRunANOVA] | None = []
-
-        for run_label in configured_run_labels:
-            summaries_with_run = filter_summaries_with_run(
-                summaries_by_label,
-                run_label,
-                lambda summary, label: summary.get_run(label),
-                logger=logger,
-            )
-            if not summaries_with_run:
-                logger.warning(
-                    "Run '%s' has no condition data; skipping run-level comparison",
-                    run_label,
-                )
-                continue
-
-            run_labels.append(run_label)
-            ranked = sorted(
-                summaries_with_run,
-                key=lambda label: summaries_with_run[label].get_run(run_label).mean_rg,
-            )
-            ranking_by_run[run_label] = ranked
-
-            if len(summaries_with_run) >= 2:
-                condition_pairs = build_condition_pairs(
-                    list(summaries_with_run.keys()),
-                    effective_control,
-                    on_control_missing="all_pairs",
-                    logger=logger,
-                )
-                for condition_a, condition_b in condition_pairs:
-                    pairwise_comparisons.append(
-                        self._compare_run(
-                            run_label=run_label,
-                            condition_a=condition_a,
-                            condition_b=condition_b,
-                            run_a=summaries_with_run[condition_a].get_run(run_label),
-                            run_b=summaries_with_run[condition_b].get_run(run_label),
-                        )
-                    )
-
-            if len(summaries_with_run) >= 3:
-                groups = [
-                    summary.get_run(run_label).per_replicate_means
-                    for summary in summaries_with_run.values()
-                ]
-                if any(len(group) < 2 for group in groups):
-                    anova_by_run.append(
-                        RgRunANOVA(
-                            run_label=run_label,
-                            significant=False,
-                            testable=False,
-                            note="Insufficient replicates (n < 2) for inferential statistics",
-                        )
-                    )
-                    continue
-
-                anova_result = one_way_anova(*groups)
-                anova_by_run.append(
-                    RgRunANOVA(
-                        run_label=run_label,
-                        f_statistic=anova_result.f_statistic,
-                        p_value=anova_result.p_value,
-                        significant=anova_result.significant,
-                    )
-                )
-
+        run_labels = bundle.active_entities
         if not run_labels:
             logger.warning("Rg comparison skipped because no runs had data in any condition")
             return None
 
-        if not anova_by_run:
-            anova_by_run = None
+        ranking_by_run = bundle.ranking_by_entity
+        pairwise_comparisons = bundle.pairwise_results
+        anova_by_run = bundle.anova_results
 
         fdr_alpha = getattr(ctx, "fdr_alpha", 0.05)
         self._apply_fdr_correction(pairwise_comparisons, anova_by_run, fdr_alpha)
@@ -637,7 +587,7 @@ class RgAnalysis(Analysis):
             name=ctx.name,
             n_runs=len(run_labels),
             run_labels=run_labels,
-            control_label=effective_control,
+            control_label=ctx.effective_control,
             fdr_alpha=fdr_alpha,
             conditions=summaries,
             pairwise_comparisons=pairwise_comparisons,

@@ -1,7 +1,7 @@
 """Tests for the distances analysis plugin.
 
 Covers discovery, settings, compute_replicate, aggregate, compare (full override),
-plot delegation, AggregatedResultClass, _make_aggregated_filename, and lifecycle.
+plot delegation, AggregatedResultClass, and lifecycle.
 """
 
 from __future__ import annotations

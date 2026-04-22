@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, ClassVar, Sequence
+from typing import Any, ClassVar
 
 import numpy as np
 from pydantic import BaseModel, Field, field_validator
@@ -462,10 +462,7 @@ class CatalyticTriadAnalysis(Analysis):
             source_result_files=[],  # Not tracked in plugin mode
         )
 
-        target_path = ctx.result_path
-        if target_path is None:
-            filename = self._make_aggregated_filename(ctx.replicates, first)
-            target_path = ctx.output_dir / filename
+        target_path = ctx.result_path or self.aggregate_result_path(ctx.output_dir)
         self.save_result(agg_result, target_path)
         logger.info(f"Saved aggregated triad result to {target_path}")
 
@@ -564,19 +561,6 @@ class CatalyticTriadAnalysis(Analysis):
         plots.extend(result)
 
         return plots
-
-    # === Private helpers ===
-
-    @staticmethod
-    def _make_aggregated_filename(
-        replicates: tuple[int, ...] | Sequence[int],
-        first_result: Any,
-    ) -> str:
-        """Backward-compatible filename helper retained for tests."""
-        eq_str = f"eq{first_result.equilibration_time:g}{first_result.equilibration_unit}"
-        rep_str = Analysis._format_replicate_range(replicates)
-        name_safe = first_result.triad_name.replace(" ", "_").replace("/", "-")
-        return f"triad_{name_safe}_{rep_str}_{eq_str}.json"
 
 
 # ---------------------------------------------------------------------------

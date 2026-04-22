@@ -26,17 +26,14 @@ from polyzymd.analyses.rmsd._plot_settings import RMSDPlotSettings
 from polyzymd.analyses.rmsd._results import RMSDAggregatedResult, RMSDResult
 from polyzymd.analyses.shared.alignment import AlignmentConfig, align_trajectory
 from polyzymd.analyses.shared.config_hash import compute_config_hash, settings_fingerprint
+from polyzymd.analyses.shared.entity_comparison import build_entity_comparison_bundle
 from polyzymd.analyses.shared.loader import (
     TrajectoryLoader,
     convert_time,
     parse_time_string,
     time_to_frame,
 )
-from polyzymd.analyses.shared.multi_run_comparison import (
-    apply_fdr_correction,
-    build_condition_pairs,
-    filter_summaries_with_run,
-)
+from polyzymd.analyses.shared.multi_run_comparison import apply_fdr_correction
 from polyzymd.analyses.shared.statistics import compute_sem
 
 if TYPE_CHECKING:
@@ -423,14 +420,7 @@ class RMSDAnalysis(Analysis):
             source_result_files=[],
         )
 
-        target_path = ctx.result_path
-        if target_path is None:
-            settings_tag = self._make_settings_cache_tag(ctx.settings)
-            target_path = ctx.output_dir / self._make_aggregated_filename(
-                ctx.replicates,
-                first,
-                settings_tag,
-            )
+        target_path = ctx.result_path or self.aggregate_result_path(ctx.output_dir)
         self.save_result(agg_result, target_path)
         logger.info("Saved aggregated RMSD result to %s", target_path)
 
@@ -457,9 +447,8 @@ class RMSDAnalysis(Analysis):
             RMSDRunPairwiseComparison,
             RMSDRunSummary,
         )
-        from polyzymd.analyses.shared.inferential_statistics import one_way_anova
 
-        run_labels = [run.label for run in ctx.settings.runs]
+        configured_run_labels = [run.label for run in ctx.settings.runs]
 
         summaries: list[RMSDConditionSummary] = []
         for condition in ctx.conditions:
@@ -504,94 +493,45 @@ class RMSDAnalysis(Analysis):
             logger.warning("RMSD comparison skipped because no conditions have results")
             return None
 
-        effective_control = ctx.effective_control
         summaries_by_label = {summary.label: summary for summary in summaries}
-
-        ranking_by_run: dict[str, list[str]] = {}
-        for run_label in run_labels:
-            summaries_with_run = filter_summaries_with_run(
-                summaries_by_label,
-                run_label,
-                lambda summary, label: summary.get_run(label),
-                logger=logger,
-            )
-
-            ranked_labels = sorted(
-                summaries_with_run,
-                key=lambda label: summaries_with_run[label].get_run(run_label).mean_rmsd,
-            )
-            ranking_by_run[run_label] = ranked_labels
-
-        pairwise_comparisons: list[RMSDRunPairwiseComparison] = []
-        if len(summaries) >= 2:
-            for run_label in run_labels:
-                summaries_with_run = filter_summaries_with_run(
-                    summaries_by_label,
-                    run_label,
-                    lambda summary, label: summary.get_run(label),
-                    logger=logger,
-                )
-
-                if len(summaries_with_run) < 2:
-                    logger.warning(
-                        "Run '%s' has fewer than two conditions with data; skipping pairwise comparison",
-                        run_label,
-                    )
-                    continue
-
-                condition_pairs = build_condition_pairs(
-                    list(summaries_with_run.keys()),
-                    effective_control,
-                    on_control_missing="skip",
-                    logger=logger,
-                )
-
-                for condition_a, condition_b in condition_pairs:
-                    pairwise_comparisons.append(
-                        self._compare_run(
-                            run_label=run_label,
-                            condition_a=condition_a,
-                            condition_b=condition_b,
-                            run_a=summaries_with_run[condition_a].get_run(run_label),
-                            run_b=summaries_with_run[condition_b].get_run(run_label),
-                        )
-                    )
-
-        anova_by_run: list[RMSDRunANOVA] | None = None
-        if len(summaries) >= 3:
-            anova_by_run = []
-            for run_label in run_labels:
-                summaries_with_run = filter_summaries_with_run(
-                    summaries_by_label,
-                    run_label,
-                    lambda summary, label: summary.get_run(label),
-                    logger=logger,
-                )
-                groups = [
-                    summary.get_run(run_label).per_replicate_means
-                    for summary in summaries_with_run.values()
-                ]
-
-                if len(groups) < 3 or any(len(group) < 2 for group in groups):
-                    anova_by_run.append(
-                        RMSDRunANOVA(
-                            run_label=run_label,
-                            significant=False,
-                            testable=False,
-                            note="Insufficient replicates (n < 2) for inferential statistics",
-                        )
-                    )
-                    continue
-
-                anova_result = one_way_anova(*groups)
-                anova_by_run.append(
-                    RMSDRunANOVA(
-                        run_label=run_label,
-                        f_statistic=anova_result.f_statistic,
-                        p_value=anova_result.p_value,
-                        significant=anova_result.significant,
-                    )
-                )
+        bundle = build_entity_comparison_bundle(
+            summaries_by_label=summaries_by_label,
+            configured_entities=configured_run_labels,
+            get_entity=lambda summary, label: summary.get_run(label),
+            rank_value=lambda run_summary: run_summary.mean_rmsd,
+            rank_reverse=False,
+            pairwise_factory=lambda run_label, condition_a, condition_b, run_a, run_b: self._compare_run(
+                run_label=run_label,
+                condition_a=condition_a,
+                condition_b=condition_b,
+                run_a=run_a,
+                run_b=run_b,
+            ),
+            anova_group_values=lambda run_summary: run_summary.per_replicate_means,
+            anova_factory=lambda run_label, f_stat, p_value, significant: RMSDRunANOVA(
+                run_label=run_label,
+                f_statistic=f_stat,
+                p_value=p_value,
+                significant=significant,
+            ),
+            anova_not_testable_factory=lambda run_label: RMSDRunANOVA(
+                run_label=run_label,
+                significant=False,
+                testable=False,
+                note="Insufficient replicates (n < 2) for inferential statistics",
+            ),
+            control_label=ctx.effective_control,
+            control_missing_policy="skip",
+            entity_noun="Run",
+            logger=logger,
+        )
+        ranking_by_run = bundle.ranking_by_entity
+        pairwise_comparisons = bundle.pairwise_results
+        anova_by_run = bundle.anova_results
+        run_labels = bundle.active_entities
+        if not run_labels:
+            logger.warning("RMSD comparison skipped because no runs had data in any condition")
+            return None
 
         fdr_alpha = getattr(ctx, "fdr_alpha", 0.05)
         self._apply_fdr_correction(pairwise_comparisons, anova_by_run, fdr_alpha)
@@ -601,7 +541,7 @@ class RMSDAnalysis(Analysis):
             name=ctx.name,
             n_runs=len(run_labels),
             run_labels=run_labels,
-            control_label=effective_control,
+            control_label=ctx.effective_control,
             fdr_alpha=fdr_alpha,
             conditions=summaries,
             pairwise_comparisons=pairwise_comparisons,

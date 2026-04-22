@@ -969,19 +969,10 @@ def _load_aggregated_results(
 
         aggregated_dir = Path(aggregated_dir)
 
-        # Find aggregated result file
-        result_file = aggregated_dir / "triad_aggregated.json"
+        result_file = aggregated_dir / "result.json"
         if not result_file.exists():
-            json_files = list(aggregated_dir.glob("triad_*.json"))
-            if json_files:
-                result_file = json_files[0]
-                logger.warning(
-                    f"Expected triad_aggregated.json not found in {aggregated_dir}; "
-                    f"falling back to {result_file.name}"
-                )
-            else:
-                logger.debug(f"No aggregated triad result in {aggregated_dir}")
-                continue
+            logger.debug(f"No aggregated triad result in {aggregated_dir}")
+            continue
 
         try:
             result = TriadAggregatedResult.load(result_file)

@@ -606,7 +606,7 @@ class TestAggregate:
         # Check that a file was saved
         json_files = list(agg_dir.glob("*.json"))
         assert len(json_files) == 1
-        assert "rmsf_reps1-2_eq10ns.json" in json_files[0].name
+        assert json_files[0].name == "result.json"
 
     def test_aggregate_uses_correct_replicate_means(self, rmsf_analysis, condition, tmp_path):
         """Verify that per_replicate_mean_rmsf contains the correct values."""
@@ -710,39 +710,6 @@ class TestFilterConditions:
 
         filtered = rmsf_analysis.filter_conditions(conditions)
         assert len(filtered) == 4
-
-
-# ============================================================================
-# Test: _make_aggregated_filename
-# ============================================================================
-
-
-class TestMakeAggregatedFilename:
-    """Test backward-compatible filename generation."""
-
-    def test_contiguous_replicates(self):
-        result = MagicMock()
-        result.equilibration_time = 10.0
-        result.equilibration_unit = "ns"
-
-        filename = RMSFAnalysis._make_aggregated_filename((1, 2, 3, 4, 5), result)
-        assert filename == "rmsf_reps1-5_eq10ns.json"
-
-    def test_non_contiguous_replicates(self):
-        result = MagicMock()
-        result.equilibration_time = 100.0
-        result.equilibration_unit = "ns"
-
-        filename = RMSFAnalysis._make_aggregated_filename((1, 3, 5), result)
-        assert filename == "rmsf_reps1_3_5_eq100ns.json"
-
-    def test_single_pair(self):
-        result = MagicMock()
-        result.equilibration_time = 0.0
-        result.equilibration_unit = "ns"
-
-        filename = RMSFAnalysis._make_aggregated_filename((1, 2), result)
-        assert filename == "rmsf_reps1-2_eq0ns.json"
 
 
 # ============================================================================

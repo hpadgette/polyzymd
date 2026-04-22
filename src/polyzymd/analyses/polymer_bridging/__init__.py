@@ -68,11 +68,25 @@ from polyzymd.analyses.base import (
     PlotContext,
     ReplicateContext,
 )
+from polyzymd.analyses.polymer_bridging._compare import (
+    filter_comparison_result as _filter_comparison_result,
+)
+from polyzymd.analyses.polymer_bridging._compare import (
+    get_nested_summary as _get_nested_summary,
+)
+from polyzymd.analyses.polymer_bridging._compare import (
+    get_summary_probs as _get_summary_probs,
+)
+from polyzymd.analyses.polymer_bridging._compare import (
+    safe_anova as _safe_anova,
+)
+from polyzymd.analyses.polymer_bridging._compare import (
+    safe_pairwise_comparisons as _safe_pairwise_comparisons,
+)
 from polyzymd.analyses.polymer_bridging._plot_settings import PolymerBridgingPlotSettings
 from polyzymd.analyses.shared import apply_axis_style, get_colors, get_output_path, save_figure
 from polyzymd.analyses.shared.config_hash import settings_fingerprint
 from polyzymd.analyses.shared.groupings import ProteinAAClassification
-from polyzymd.analyses.stats import anova_test, pairwise_comparisons
 from polyzymd.core.experimental import prefix_experimental_output
 
 logger = logging.getLogger("polyzymd.analyses.polymer_bridging")
@@ -1087,11 +1101,15 @@ class PolymerBridgingAnalysis(Analysis):
 
 def _condition_has_polymer(cond: Condition, polymer_selection: str = "chainID C") -> bool:
     """Check whether a condition likely contains polymer atoms."""
-    sim_config = cond.sim_config
-    polymers = getattr(sim_config, "polymers", None)
-    if polymers is not None and getattr(polymers, "enabled", True):
+    from polyzymd.analyses.shared.polymer_presence import (
+        has_polymer_atoms,
+        has_polymer_configured,
+    )
+
+    if has_polymer_configured(cond):
         return True
 
+    sim_config = cond.sim_config
     if hasattr(sim_config, "topology"):
         topo = sim_config.topology
         if hasattr(topo, "chains") and topo.chains:
@@ -1099,26 +1117,7 @@ def _condition_has_polymer(cond: Condition, polymer_selection: str = "chainID C"
             if "C" in chain_ids:
                 return True
 
-    try:
-        import MDAnalysis as mda
-
-        from polyzymd.analyses.shared.loader import TrajectoryLoader
-
-        loader = TrajectoryLoader(sim_config)
-        for rep in cond.replicates:
-            run_dir = sim_config.get_working_directory(rep)
-            topo_path = loader.find_topology(run_dir)
-            universe = mda.Universe(str(topo_path))
-            if len(universe.select_atoms(polymer_selection)) > 0:
-                return True
-    except ImportError:
-        return False
-    except (FileNotFoundError, OSError):
-        return False
-    except (ValueError, TypeError):
-        return False
-
-    return False
+    return has_polymer_atoms(cond, polymer_selection=polymer_selection)
 
 
 def _compute_bridging_statistics_from_frames(
@@ -1419,133 +1418,11 @@ def _aggregate_nested_matrices(
     return mean_result, sem_result
 
 
-def _get_summary_probs(summary: Any, field_name: str) -> dict[str, float]:
-    if summary is None:
-        return {}
-    if isinstance(summary, dict):
-        return dict(summary.get(field_name, {}))
-    return dict(getattr(summary, field_name, {}))
-
-
-def _get_nested_summary(summary: Any, field_name: str) -> dict[str, dict[str, float]]:
-    if summary is None:
-        return {}
-    if isinstance(summary, dict):
-        return dict(summary.get(field_name, {}))
-    return dict(getattr(summary, field_name, {}))
-
-
 def _sem(values: Sequence[float]) -> float:
     arr = np.asarray(list(values), dtype=float)
     if arr.size <= 1:
         return 0.0
     return float(np.std(arr, ddof=1) / np.sqrt(arr.size))
-
-
-def _filter_comparison_result(result: ComparisonResult, metric_key: str) -> ComparisonResult | None:
-    conditions: list[ConditionSummary] = []
-    for cond in result.conditions:
-        payload = cond.model_dump()
-        mean_key = f"{metric_key}_mean"
-        sem_key = f"{metric_key}_sem"
-        repl_key = f"{metric_key}_replicate_values"
-        if mean_key not in payload:
-            continue
-        cond_summary = ConditionSummary(
-            label=payload["label"],
-            n_replicates=payload.get("n_replicates", 0),
-            **{
-                mean_key: payload.get(mean_key, 0.0),
-                sem_key: payload.get(sem_key, 0.0),
-                repl_key: payload.get(repl_key, []),
-            },
-        )
-        conditions.append(cond_summary)
-
-    if not conditions:
-        return None
-
-    pairwise = [p for p in result.pairwise_comparisons if p.metric == metric_key]
-    anova = [a for a in (result.anova or []) if a.metric == metric_key]
-    ranking = (result.rankings_by_metric or {}).get(metric_key, []) or result.ranking
-    return ComparisonResult(
-        analysis_type=result.analysis_type,
-        name=result.name,
-        control_label=result.control_label,
-        conditions=conditions,
-        pairwise_comparisons=pairwise,
-        anova=anova or None,
-        ranking=ranking,
-        rankings_by_metric=None,
-        equilibration_time=result.equilibration_time,
-        created_at=result.created_at,
-        polyzymd_version=result.polyzymd_version,
-    )
-
-
-def _safe_pairwise_comparisons(
-    metrics_by_condition: dict[str, MetricValue],
-    control_label: str | None,
-    *,
-    ttest_method: str = "student",
-    posthoc_method: str = "ttest_bh",
-    fdr_alpha: float = 0.05,
-) -> list[PairwiseResult]:
-    results = pairwise_comparisons(
-        metrics_by_condition,
-        control_label,
-        ttest_method=ttest_method,
-        posthoc_method=posthoc_method,
-        fdr_alpha=fdr_alpha,
-    )
-
-    for result in results:
-        has_nan = (
-            not np.isfinite(result.t_statistic)
-            or not np.isfinite(result.p_value)
-            or not np.isfinite(result.cohens_d)
-        )
-        if has_nan:
-            logger.debug(
-                "Non-finite statistics for %s vs %s (%s); marking as not testable "
-                "(likely zero-variance replicates)",
-                result.condition_a,
-                result.condition_b,
-                result.metric,
-            )
-            result.t_statistic = 0.0
-            result.p_value = 1.0
-            result.cohens_d = 0.0
-            result.significant = False
-            result.direction = "not_testable"
-            result.effect_size_interpretation = "not_testable"
-        if result.p_value_adjusted is not None and not np.isfinite(result.p_value_adjusted):
-            result.p_value_adjusted = result.p_value
-
-    return results
-
-
-def _safe_anova(
-    metrics_by_condition: dict[str, MetricValue],
-    metric_name: str,
-    *,
-    alpha: float,
-) -> ANOVAResult | None:
-    result = anova_test(metrics_by_condition, metric_name=metric_name, alpha=alpha)
-    if result is None:
-        return None
-
-    has_nan = not np.isfinite(result.f_statistic) or not np.isfinite(result.p_value)
-    if has_nan:
-        logger.debug(
-            "Non-finite ANOVA statistics for metric '%s'; marking as not testable "
-            "(likely zero-variance replicates)",
-            metric_name,
-        )
-        result.f_statistic = 0.0
-        result.p_value = 1.0
-        result.significant = False
-    return result
 
 
 def _compute_frame_contacts(
